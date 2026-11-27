@@ -23,8 +23,11 @@ namespace FinancialSuite.Domain.Entities
         public string UpdatedBy { get; set; } = string.Empty;
         public DateTime DateUpdated { get; set; }
         public bool IsActive { get; set; }
+        // Loan types only: advance from overpayments is applied automatically to months that come due (auto-debit loans).
+        public bool SupportsAutoDeduction { get; set; }
+        // Payment methods only: offered when recording money in / money out (a method can be used for both).
+        public bool ForMoneyIn { get; set; } = true;
+        public bool ForMoneyOut { get; set; } = true;
         public DropDownCategory? DropDownCategory { get; set; }
-        public List<MediaLibrary>? MediaLibraryCategory { get; set; }
-        public List<MediaLibrary>? MediaLibraryStatus { get; set; }
     }
 }

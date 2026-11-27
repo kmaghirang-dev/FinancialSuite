@@ -26,6 +26,7 @@ public class CreditCardPaymentHandlersTest
 {
     private readonly Mock<ICreditCardRepository> _cardRepositoryMock = new();
     private readonly Mock<ICreditCardPaymentRepository> _repositoryMock = new();
+    private readonly Mock<ICreditCardStatementRepository> _statementRepositoryMock = new();
     private readonly IMapper _mapper = new MapperConfiguration(cfg => cfg.AddProfile<CreditCardPaymentProfile>()).CreateMapper();
     private readonly Mock<IUserContext> _userContextMock = new();
     private readonly Domain.Entities.CreditCard _card = new() { CreditCardId = Guid.NewGuid(), Name = "BPI", InitialBalanceDate = new DateOnly(2026, 9, 30) };
@@ -37,7 +38,60 @@ public class CreditCardPaymentHandlersTest
     }
 
     private CreateCreditCardPaymentCommandHandler CreateHandler()
-        => new(new Mock<ILogger<CreateCreditCardPaymentCommandHandler>>().Object, _mapper, _userContextMock.Object, _repositoryMock.Object, _cardRepositoryMock.Object);
+        => new(new Mock<ILogger<CreateCreditCardPaymentCommandHandler>>().Object, _mapper, _userContextMock.Object, _repositoryMock.Object, _cardRepositoryMock.Object, _statementRepositoryMock.Object);
+
+    // Sep 23 – Oct 22 SOA of the test card.
+    private Domain.Entities.CreditCardStatement SetupStatement(Guid? cardId = null)
+    {
+        var statement = new Domain.Entities.CreditCardStatement { CreditCardStatementId = Guid.NewGuid(), CreditCardId = cardId ?? _card.CreditCardId, PeriodStartDate = new DateOnly(2026, 9, 23), PeriodEndDate = new DateOnly(2026, 10, 22), ClosingBalance = 30_674.10m };
+        _statementRepositoryMock.Setup(repo => repo.GetByIdAsync(statement.CreditCardStatementId)).ReturnsAsync(statement);
+        return statement;
+    }
+
+    [Fact]
+    public async Task Create_PayingAnEarlierStatement_SavesTheTag()
+    {
+        // Arrange
+        var statement = SetupStatement();
+        Domain.Entities.CreditCardPayment created = null;
+        _repositoryMock.Setup(repo => repo.CreateAsync(It.IsAny<Domain.Entities.CreditCardPayment>()))
+            .Callback<Domain.Entities.CreditCardPayment>(payment => created = payment)
+            .ReturnsAsync(Guid.NewGuid());
+
+        // Act
+        await CreateHandler().Handle(new CreateCreditCardPaymentCommand { CreditCardId = _card.CreditCardId, PaymentDate = new DateOnly(2026, 10, 24), Amount = 30_674.10m, PaysStatementId = statement.CreditCardStatementId }, CancellationToken.None);
+
+        // Assert
+        created!.PaysStatementId.Should().Be(statement.CreditCardStatementId);
+    }
+
+    [Theory]
+    [InlineData(2026, 10, 22)]
+    [InlineData(2026, 10, 10)]
+    public async Task Create_PayingAStatementNotCutOffBeforeThePayment_ShouldThrowConflictException(int year, int month, int day)
+    {
+        // Arrange
+        var statement = SetupStatement();
+
+        // Act
+        Func<Task> act = () => CreateHandler().Handle(new CreateCreditCardPaymentCommand { CreditCardId = _card.CreditCardId, PaymentDate = new DateOnly(year, month, day), Amount = 1m, PaysStatementId = statement.CreditCardStatementId }, CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowAsync<ConflictException>();
+    }
+
+    [Fact]
+    public async Task Create_PayingAnotherCardsStatement_ShouldThrowConflictException()
+    {
+        // Arrange
+        var statement = SetupStatement(Guid.NewGuid());
+
+        // Act
+        Func<Task> act = () => CreateHandler().Handle(new CreateCreditCardPaymentCommand { CreditCardId = _card.CreditCardId, PaymentDate = new DateOnly(2026, 10, 24), Amount = 1m, PaysStatementId = statement.CreditCardStatementId }, CancellationToken.None);
+
+        // Assert
+        await act.Should().ThrowAsync<ConflictException>();
+    }
 
     [Fact]
     public async Task Create_ForValidPayment_SavesItWithTrimmedText()
@@ -100,6 +154,10 @@ public class CreditCardPaymentHandlersTest
         items[0].StatementId.Should().BeNull();
         items[1].IsBeforeInitialBalance.Should().BeFalse();
         items[1].StatementId.Should().Be(statement.CreditCardStatementId);
+        // No statement was cut off before Oct 15, so it settles the initial balance.
+        items[1].PaysInitialBalance.Should().BeTrue();
+        items[1].IsPaysForPicked.Should().BeFalse();
+        items[0].PaysInitialBalance.Should().BeFalse();
     }
 
     [Fact]
@@ -121,7 +179,7 @@ public class CreditCardPaymentHandlersTest
         _cardRepositoryMock.Setup(repo => repo.GetByIdAsync(otherCard.CreditCardId)).ReturnsAsync(otherCard);
         var payment = new Domain.Entities.CreditCardPayment { CreditCardPaymentId = Guid.NewGuid(), CreditCardId = _card.CreditCardId, CreditCard = _card, PaymentDate = new DateOnly(2026, 10, 15), Amount = 10_000m };
         _repositoryMock.Setup(repo => repo.GetByIdAsync(payment.CreditCardPaymentId)).ReturnsAsync(payment);
-        var handler = new UpdateCreditCardPaymentCommandHandler(new Mock<ILogger<UpdateCreditCardPaymentCommandHandler>>().Object, _mapper, _userContextMock.Object, _repositoryMock.Object, _cardRepositoryMock.Object);
+        var handler = new UpdateCreditCardPaymentCommandHandler(new Mock<ILogger<UpdateCreditCardPaymentCommandHandler>>().Object, _mapper, _userContextMock.Object, _repositoryMock.Object, _cardRepositoryMock.Object, _statementRepositoryMock.Object);
 
         // Act
         await handler.Handle(new UpdateCreditCardPaymentCommand

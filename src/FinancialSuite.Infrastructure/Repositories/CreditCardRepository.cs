@@ -46,6 +46,7 @@ namespace FinancialSuite.Infrastructure.Repositories
                 .Take(pageSize)
                 .Include(x => x.Statements)
                 .Include(x => x.Payments)
+                .Include(x => x.InstallmentPlans)
                 .AsSplitQuery()
                 .ToListAsync();
 
@@ -71,6 +72,7 @@ namespace FinancialSuite.Infrastructure.Repositories
             => DbContext.CreditCards
                 .Include(x => x.Statements)
                 .Include(x => x.Payments)
+                .Include(x => x.InstallmentPlans)
                 .AsSplitQuery();
     }
 }

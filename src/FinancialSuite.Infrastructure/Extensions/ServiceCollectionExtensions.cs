@@ -2,6 +2,7 @@
 
 
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -19,7 +20,6 @@ using FinancialSuite.Infrastructure.Utilities.Excel;
 using FinancialSuite.Infrastructure.Persistence;
 using FinancialSuite.Infrastructure.Repositories;
 using FinancialSuite.Infrastructure.Seeders.DropDownDetailsSeeder;
-using FinancialSuite.Infrastructure.Seeders.ProjectsSeeder;
 using FinancialSuite.Infrastructure.Seeders.RolesSeeder;
 using FinancialSuite.Infrastructure.Seeders.UsersSeeder;
 using FinancialSuite.Infrastructure.Utilities.Word;
@@ -43,21 +43,32 @@ namespace FinancialSuite.Infrastructure.Extensions
                 .AddClaimsPrincipalFactory<FinancialSuiteClaimsPrincipalFactory>()
                 .AddEntityFrameworkStores<MyApplicationDbContext>();
 
+            // Access and refresh tokens are encrypted with the Data Protection key ring. If the keys only live in memory
+            // (e.g. an IIS app pool without a loaded user profile), every recycle, restart or deploy invalidates every
+            // saved session and signs everyone out. DataProtection:KeysPath pins the keys to a folder that survives that.
+            var dataProtection = services.AddDataProtection().SetApplicationName("FinancialSuite");
+            var keysPath = configuration["DataProtection:KeysPath"];
+            if (!string.IsNullOrWhiteSpace(keysPath))
+            {
+                dataProtection.PersistKeysToFileSystem(new DirectoryInfo(keysPath));
+            }
+
             // Seeders
             services.AddScoped<IDropDownDetailsSeeder, DropDownDetailsSeeder>();
             services.AddScoped<IRolesSeeder, RolesSeeder>();
             services.AddScoped<IUsersSeeder, UsersSeeder>();
-            services.AddScoped<IProjectsSeeder, ProjectsSeeder>();
 
             // Repository registrations
             services.AddScoped<IDropDownCategoryRepository, DropDownCategoryRepository>();
             services.AddScoped<IDropDownDetailsRepository, DropDownDetailsRepository>();
-            services.AddScoped<IProjectsRepository, ProjectsRepository>();
             services.AddScoped<IErrorLogRepository, ErrorLogRepository>();
-            services.AddScoped<IMediaLibraryRepository, MediaLibraryRepository>();
             services.AddScoped<ICreditCardRepository, CreditCardRepository>();
             services.AddScoped<ICreditCardStatementRepository, CreditCardStatementRepository>();
             services.AddScoped<ICreditCardPaymentRepository, CreditCardPaymentRepository>();
+            services.AddScoped<ICreditCardInstallmentPlanRepository, CreditCardInstallmentPlanRepository>();
+            services.AddScoped<ILoanRepository, LoanRepository>();
+            services.AddScoped<ILedgerTransactionRepository, LedgerTransactionRepository>();
+            services.AddScoped<IScheduledPaymentRepository, ScheduledPaymentRepository>();
 
             // External APIs — inject IApiConnector to call absolute URLs. An API with its own base address and timeout
             // registers a named HttpClient and wraps it in an ApiConnector, for example:
@@ -74,7 +85,6 @@ namespace FinancialSuite.Infrastructure.Extensions
                 .AddPolicy(PolicyNames.AtLeast20, policy => policy.AddRequirements(new MinimumAgeRequirement(20)));
 
             services.AddScoped<IAuthorizationHandler, MinimumAgeRequirementHandler>();
-            services.AddScoped<IProjectAuthorizationService, ProjectAuthorizationService>();
 
             // Encryption — key is a base64 32-byte value, kept in user secrets (Encryption:Key)
             var encryptionKey = configuration["Encryption:Key"] ??

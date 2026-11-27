@@ -10,11 +10,32 @@ namespace FinancialSuite.Application.CreditCard.Calculations
             => netDebtMovement > 0 ? Increased : netDebtMovement < 0 ? Decreased : NoChange;
     }
 
-    public record LedgerStatement(Guid StatementId, DateOnly StatementDate, DateOnly PeriodStartDate, DateOnly PeriodEndDate, decimal ClosingBalance, string Notes = "");
+    // The optional SOA breakdown of a statement. All null = not entered.
+    public record StatementBreakdown(decimal? Purchases, decimal? InterestCharges, decimal? Fees, decimal? RefundsAndCredits, decimal? OtherAdjustments)
+    {
+        public bool HasValues => Purchases != null || InterestCharges != null || Fees != null || RefundsAndCredits != null || OtherAdjustments != null;
 
-    public record LedgerPayment(Guid PaymentId, DateOnly PaymentDate, decimal Amount);
+        // Purchases + interest + fees + other adjustments - refunds/credits, with blanks as zero.
+        public decimal NetCharges => (Purchases ?? 0m) + (InterestCharges ?? 0m) + (Fees ?? 0m) + (OtherAdjustments ?? 0m) - (RefundsAndCredits ?? 0m);
+    }
+
+    public record LedgerStatement(Guid StatementId, DateOnly StatementDate, DateOnly PeriodStartDate, DateOnly PeriodEndDate, decimal ClosingBalance, string Notes = "", StatementBreakdown? Breakdown = null);
+
+    // PaysStatementId only says which bill the payment settles (display); PaymentDate decides the period it counts in.
+    public record LedgerPayment(Guid PaymentId, DateOnly PaymentDate, decimal Amount, Guid? PaysStatementId = null);
+
+    // The bill a payment settles: a statement, or the initial balance when no statement was cut off before it.
+    public record PaidBill(LedgerStatement? Statement, bool PaysInitialBalance, bool IsPicked);
 
     // A finished statement-to-statement period: both its opening and its closing statement are known.
+    //
+    // Two views of the same period:
+    // - Bank SOA: OpeningBalance, ClosingBalance and NetDebtMovement (the SOA difference). An installment conversion
+    //   lowers the SOA without any payment, so this view alone can look like a debt reduction.
+    // - Actual debt: AdjustedDebtMovement, the change in total debt (SOA + unbilled installment principal).
+    //   Conversions are a reclassification and the principal of monthly installment charges a transfer, so neither
+    //   counts; installment interest and fees do. It equals spending + interest + fees + other adjustments
+    //   - payments - refunds/credits.
     public class StatementPeriod
     {
         public Guid StatementId { get; init; }
@@ -27,19 +48,61 @@ namespace FinancialSuite.Application.CreditCard.Calculations
         public decimal OpeningBalance { get; init; }
         public decimal TotalPayments { get; init; }
         public int PaymentCount { get; init; }
-        // Closing - opening + payments: purchases, interest, fees, refunds and credits combined, not gross purchases.
+        // Debt-increasing charges net of refunds/credits (purchases, interest, fees, installment interest and fees,
+        // other adjustments): closing - opening + payments + conversions - installment principal billed.
+        // Without installments this is closing - opening + payments.
         public decimal EstimatedNetActivity { get; init; }
         public decimal ClosingBalance { get; init; }
-        // Closing - opening. Negative means the debt went down.
+        // Bank SOA difference: closing - opening. Negative means the SOA went down, not necessarily the debt.
         public decimal NetDebtMovement { get; init; }
+
+        // Installment plans converted in this period (reclassified, not paid).
+        public decimal InstallmentConversions { get; init; }
+        public int InstallmentConversionCount { get; init; }
+        // Monthly installment charges dated in this period.
+        public decimal InstallmentPrincipalBilled { get; init; }
+        public decimal InstallmentInterestBilled { get; init; }
+        public decimal InstallmentFeesBilled { get; init; }
+        public int InstallmentChargeCount { get; init; }
+
+        // Change in total debt: NetDebtMovement + conversions - installment principal billed. Positive = debt increased.
+        public decimal AdjustedDebtMovement { get; init; }
+        // From AdjustedDebtMovement.
         public string DebtStatus { get; init; } = string.Empty;
+
+        // The breakdown entered from the SOA, when there is one. Installment figures are added automatically.
+        public bool HasBreakdown { get; init; }
+        public decimal? Purchases { get; init; }
+        public decimal? InterestCharges { get; init; }
+        public decimal? Fees { get; init; }
+        public decimal? RefundsAndCredits { get; init; }
+        public decimal? OtherAdjustments { get; init; }
+        // EstimatedNetActivity minus what the breakdown (plus installment interest and fees) explains. Zero = the
+        // breakdown matches the SOA; null when no breakdown was entered.
+        public decimal? ReconciliationDifference { get; init; }
+
+        // At the period's cutoff.
+        public decimal InstallmentBalance { get; init; }
+        public decimal TotalDebt { get; init; }
+
+        // Payments made to settle this statement (picked, or the next payments after its cutoff by default).
+        // Display only: they count toward the period they were posted in, usually the next one.
+        public decimal PaidTowardStatement { get; init; }
+        public int PaidTowardStatementCount { get; init; }
+        // Installment conversions taken from this statement's balance (converted after its cutoff, before the next
+        // statement's): that part of the bill moved to installments instead of being paid.
+        public decimal ConvertedFromStatement { get; init; }
+        // Closing balance - paid - converted, not below zero.
+        public decimal AmountLeftToPay { get; init; }
+        public bool IsFullyPaid { get; init; }
+
         // The latest statement is the baseline of the open period that follows it.
         public bool IsLatest { get; init; }
         public string Notes { get; init; } = string.Empty;
     }
 
     // The period after the latest statement (or after the initial balance when no statement exists yet).
-    // Its net activity is unknown until the next statement is recorded.
+    // Its new purchases are unknown until the next statement is recorded.
     public class OpenPeriod
     {
         public DateOnly SinceDate { get; init; }
@@ -47,35 +110,81 @@ namespace FinancialSuite.Application.CreditCard.Calculations
         public decimal OpeningBalance { get; init; }
         public decimal PaymentsSoFar { get; init; }
         public int PaymentCount { get; init; }
-        // Opening balance minus payments made since; new charges are not known yet.
+        public decimal InstallmentConversionsSoFar { get; init; }
+        public decimal InstallmentChargesSoFar { get; init; }
+        // Opening balance - payments - conversions + installment charges dated since; new purchases are not known yet.
         public decimal CurrentOutstanding { get; init; }
+        public decimal InstallmentBalance { get; init; }
+        public decimal TotalDebt => CurrentOutstanding + InstallmentBalance;
+        // Change in total debt so far: installment interest and fees minus payments.
+        public decimal AdjustedDebtMovementSoFar { get; init; }
     }
 
     public class CreditCardLedger
     {
         public decimal InitialBalance { get; init; }
         public DateOnly InitialBalanceDate { get; init; }
+        // Unbilled principal of plans converted on or before the initial balance date.
+        public decimal InitialInstallmentBalance { get; init; }
+        public decimal InitialTotalDebt => InitialBalance + InitialInstallmentBalance;
         public IReadOnlyList<StatementPeriod> Periods { get; init; } = [];
         public OpenPeriod OpenPeriod { get; init; } = new();
         // Payments on or before the initial balance date are already part of the initial balance and are not counted.
         public IReadOnlyList<LedgerPayment> CountedPayments { get; init; } = [];
+        // Plans converted after the initial balance date, up to today.
+        public IReadOnlyList<LedgerInstallmentPlan> CountedConversions { get; init; } = [];
+        public IReadOnlyList<InstallmentPlanPosition> InstallmentPlans { get; init; } = [];
+        // Payments that settle the initial balance (made before any later statement was cut off).
+        public decimal PaidTowardInitialBalance { get; init; }
+        public decimal ConvertedFromInitialBalance { get; init; }
+        // Card balance today, without the unbilled installment balance.
         public decimal CurrentOutstanding => OpenPeriod.CurrentOutstanding;
+        public decimal InstallmentBalance => OpenPeriod.InstallmentBalance;
+        public decimal CurrentTotalDebt => OpenPeriod.TotalDebt;
+        // Installment principal, interest and fees still to be charged.
+        public decimal RemainingInstallmentObligation => InstallmentPlans.Sum(x => x.RemainingObligation);
         public decimal LatestStatementBalance => OpenPeriod.OpeningBalance;
-        // Positive = debt reduced since the initial balance.
-        public decimal DebtReduction => InitialBalance - CurrentOutstanding;
-        public decimal? DebtReductionPercent => CreditCardDebtCalculator.Percent(DebtReduction, InitialBalance);
+        // Positive = total debt reduced since the initial balance. Conversions do not count as a reduction.
+        public decimal DebtReduction => InitialTotalDebt - CurrentTotalDebt;
+        public decimal? DebtReductionPercent => CreditCardDebtCalculator.Percent(DebtReduction, InitialTotalDebt);
     }
 
     // Statement-to-statement debt calculations. Every figure shown in the Credit Card Tracker comes from here,
     // so the overview, statement history, payments and charts always agree.
     public static class CreditCardDebtCalculator
     {
-        public static CreditCardLedger Calculate(decimal initialBalance, DateOnly initialBalanceDate, IEnumerable<LedgerStatement> statements, IEnumerable<LedgerPayment> payments)
+        public static CreditCardLedger Calculate(
+            decimal initialBalance,
+            DateOnly initialBalanceDate,
+            IEnumerable<LedgerStatement> statements,
+            IEnumerable<LedgerPayment> payments,
+            IEnumerable<LedgerInstallmentPlan>? installmentPlans = null,
+            DateOnly? today = null)
         {
+            var asOf = today ?? DateOnly.FromDateTime(DateTime.Today);
             var orderedStatements = statements.OrderBy(x => x.PeriodEndDate).ToList();
             var countedPayments = payments
                 .Where(x => x.PaymentDate > initialBalanceDate)
                 .OrderBy(x => x.PaymentDate)
+                .ToList();
+
+            var plans = (installmentPlans ?? []).OrderBy(x => x.ConversionDate).ToList();
+            var schedules = plans.ToDictionary(x => x.PlanId, CreditCardInstallmentCalculator.Schedule);
+            // Conversions and charges on or before the initial balance date are already in the initial balance.
+            var countedConversions = plans.Where(x => x.ConversionDate > initialBalanceDate).ToList();
+            var countedCharges = schedules.Values
+                .SelectMany(x => x)
+                .Where(x => x.Date > initialBalanceDate)
+                .OrderBy(x => x.Date)
+                .ToList();
+
+            decimal InstallmentBalanceAt(DateOnly date)
+                => plans.Sum(plan => CreditCardInstallmentCalculator.UnbilledPrincipal(plan, schedules[plan.PlanId], date));
+
+            var paidBills = countedPayments.Select(payment => (Payment: payment, Bill: FindBillPaidBy(payment, initialBalanceDate, orderedStatements))).ToList();
+            // A conversion comes out of the latest statement cut off before it (or the initial balance), like an untagged payment.
+            var convertedBills = countedConversions
+                .Select(plan => (Plan: plan, Bill: FindBillPaidBy(new LedgerPayment(plan.PlanId, plan.ConversionDate, plan.ConvertedAmount), initialBalanceDate, orderedStatements)))
                 .ToList();
 
             var periods = new List<StatementPeriod>();
@@ -87,7 +196,22 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                 var statement = orderedStatements[i];
                 var periodPayments = PaymentsBetween(countedPayments, cutoff, statement.PeriodEndDate);
                 var totalPayments = periodPayments.Sum(x => x.Amount);
+                var conversions = countedConversions.Where(x => x.ConversionDate > cutoff && x.ConversionDate <= statement.PeriodEndDate).ToList();
+                var charges = countedCharges.Where(x => x.Date > cutoff && x.Date <= statement.PeriodEndDate).ToList();
+
+                var converted = conversions.Sum(x => x.ConvertedAmount);
+                var principalBilled = charges.Sum(x => x.Principal);
+                var interestBilled = charges.Sum(x => x.Interest);
+                var feesBilled = charges.Sum(x => x.Fee);
+
                 var movement = statement.ClosingBalance - balance;
+                var adjusted = AdjustedDebtMovement(movement, converted, principalBilled);
+                var netActivity = EstimatedNetActivity(balance, statement.ClosingBalance, totalPayments, converted, principalBilled);
+                var breakdown = statement.Breakdown is { HasValues: true } entered ? entered : null;
+                var installmentBalance = InstallmentBalanceAt(statement.PeriodEndDate);
+                var paidToward = paidBills.Where(x => x.Bill.Statement?.StatementId == statement.StatementId).ToList();
+                var paidAmount = paidToward.Sum(x => x.Payment.Amount);
+                var convertedFrom = convertedBills.Where(x => x.Bill.Statement?.StatementId == statement.StatementId).Sum(x => x.Plan.ConvertedAmount);
 
                 periods.Add(new StatementPeriod
                 {
@@ -100,10 +224,31 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                     OpeningBalance = balance,
                     TotalPayments = totalPayments,
                     PaymentCount = periodPayments.Count,
-                    EstimatedNetActivity = EstimatedNetActivity(balance, statement.ClosingBalance, totalPayments),
+                    EstimatedNetActivity = netActivity,
                     ClosingBalance = statement.ClosingBalance,
                     NetDebtMovement = movement,
-                    DebtStatus = DebtStatus.From(movement),
+                    InstallmentConversions = converted,
+                    InstallmentConversionCount = conversions.Count,
+                    InstallmentPrincipalBilled = principalBilled,
+                    InstallmentInterestBilled = interestBilled,
+                    InstallmentFeesBilled = feesBilled,
+                    InstallmentChargeCount = charges.Count,
+                    AdjustedDebtMovement = adjusted,
+                    DebtStatus = DebtStatus.From(adjusted),
+                    HasBreakdown = breakdown != null,
+                    Purchases = breakdown?.Purchases,
+                    InterestCharges = breakdown?.InterestCharges,
+                    Fees = breakdown?.Fees,
+                    RefundsAndCredits = breakdown?.RefundsAndCredits,
+                    OtherAdjustments = breakdown?.OtherAdjustments,
+                    ReconciliationDifference = breakdown == null ? null : netActivity - (breakdown.NetCharges + interestBilled + feesBilled),
+                    InstallmentBalance = installmentBalance,
+                    TotalDebt = statement.ClosingBalance + installmentBalance,
+                    PaidTowardStatement = paidAmount,
+                    PaidTowardStatementCount = paidToward.Count,
+                    ConvertedFromStatement = convertedFrom,
+                    AmountLeftToPay = Math.Max(statement.ClosingBalance - paidAmount - convertedFrom, 0m),
+                    IsFullyPaid = paidAmount + convertedFrom >= statement.ClosingBalance,
                     IsLatest = i == orderedStatements.Count - 1,
                     Notes = statement.Notes
                 });
@@ -114,13 +259,21 @@ namespace FinancialSuite.Application.CreditCard.Calculations
 
             var openPayments = countedPayments.Where(x => x.PaymentDate > cutoff).ToList();
             var paymentsSoFar = openPayments.Sum(x => x.Amount);
+            var openConversions = countedConversions.Where(x => x.ConversionDate > cutoff && x.ConversionDate <= asOf).Sum(x => x.ConvertedAmount);
+            var openCharges = countedCharges.Where(x => x.Date > cutoff && x.Date <= asOf).ToList();
+            var outstanding = balance - paymentsSoFar - openConversions + openCharges.Sum(x => x.Total);
 
             return new CreditCardLedger
             {
                 InitialBalance = initialBalance,
                 InitialBalanceDate = initialBalanceDate,
+                InitialInstallmentBalance = InstallmentBalanceAt(initialBalanceDate),
                 Periods = periods,
                 CountedPayments = countedPayments,
+                CountedConversions = countedConversions.Where(x => x.ConversionDate <= asOf).ToList(),
+                InstallmentPlans = plans.Select(plan => CreditCardInstallmentCalculator.Position(plan, asOf, initialBalanceDate)).ToList(),
+                PaidTowardInitialBalance = paidBills.Where(x => x.Bill.PaysInitialBalance).Sum(x => x.Payment.Amount),
+                ConvertedFromInitialBalance = convertedBills.Where(x => x.Bill.PaysInitialBalance).Sum(x => x.Plan.ConvertedAmount),
                 OpenPeriod = new OpenPeriod
                 {
                     SinceDate = cutoff,
@@ -128,21 +281,32 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                     OpeningBalance = balance,
                     PaymentsSoFar = paymentsSoFar,
                     PaymentCount = openPayments.Count,
-                    CurrentOutstanding = balance - paymentsSoFar
+                    InstallmentConversionsSoFar = openConversions,
+                    InstallmentChargesSoFar = openCharges.Sum(x => x.Total),
+                    CurrentOutstanding = outstanding,
+                    InstallmentBalance = InstallmentBalanceAt(asOf),
+                    AdjustedDebtMovementSoFar = AdjustedDebtMovement(outstanding - balance, openConversions, openCharges.Sum(x => x.Principal))
                 }
             };
         }
 
-        public static CreditCardLedger Calculate(Domain.Entities.CreditCard card)
+        public static CreditCardLedger Calculate(Domain.Entities.CreditCard card, DateOnly? today = null)
             => Calculate(
                 card.InitialBalance,
                 card.InitialBalanceDate,
                 card.Statements.Select(ToLedger),
-                card.Payments.Select(ToLedger));
+                card.Payments.Select(ToLedger),
+                card.InstallmentPlans.Select(CreditCardInstallmentCalculator.ToLedger),
+                today);
 
-        // Next statement closing - previous statement closing + payments made between the two statements.
-        public static decimal EstimatedNetActivity(decimal previousClosingBalance, decimal closingBalance, decimal paymentsBetween)
-            => closingBalance - previousClosingBalance + paymentsBetween;
+        // Next statement closing - previous statement closing + payments made between the two statements, with
+        // installment conversions added back and installment principal billed taken out (both only move debt).
+        public static decimal EstimatedNetActivity(decimal previousClosingBalance, decimal closingBalance, decimal paymentsBetween, decimal conversions = 0m, decimal installmentPrincipalBilled = 0m)
+            => closingBalance - previousClosingBalance + paymentsBetween + conversions - installmentPrincipalBilled;
+
+        // SOA difference corrected for installment reclassifications: the change in total debt.
+        public static decimal AdjustedDebtMovement(decimal soaDifference, decimal conversions, decimal installmentPrincipalBilled)
+            => soaDifference + conversions - installmentPrincipalBilled;
 
         // The statement period a payment counts toward: the first statement whose cutoff is on or after the payment date.
         // Null means the open period (no statement covers it yet) or a payment on or before the initial balance date.
@@ -150,6 +314,20 @@ namespace FinancialSuite.Application.CreditCard.Calculations
             => paymentDate <= initialBalanceDate
                 ? null
                 : statements.OrderBy(x => x.PeriodEndDate).FirstOrDefault(x => x.PeriodEndDate >= paymentDate);
+
+        // The bill a payment settles: the statement picked for it, otherwise the latest statement cut off before the
+        // payment date, otherwise the initial balance. Never affects which period the payment counts toward.
+        public static PaidBill FindBillPaidBy(LedgerPayment payment, DateOnly initialBalanceDate, IEnumerable<LedgerStatement> statements)
+        {
+            var ordered = statements.OrderBy(x => x.PeriodEndDate).ToList();
+            if (payment.PaysStatementId is { } picked && ordered.FirstOrDefault(x => x.StatementId == picked) is { } pickedStatement)
+                return new PaidBill(pickedStatement, false, true);
+
+            var latestBefore = ordered.LastOrDefault(x => x.PeriodEndDate < payment.PaymentDate);
+            return latestBefore != null
+                ? new PaidBill(latestBefore, false, false)
+                : new PaidBill(null, payment.PaymentDate > initialBalanceDate, false);
+        }
 
         // Keeps each stored OpeningBalance equal to the previous statement's closing balance (the initial balance for the
         // first). Call after any statement is added, changed or removed, or the card's initial balance changes.
@@ -174,10 +352,11 @@ namespace FinancialSuite.Application.CreditCard.Calculations
             => whole > 0 ? Math.Round(part / whole * 100, 2, MidpointRounding.AwayFromZero) : null;
 
         public static LedgerStatement ToLedger(Domain.Entities.CreditCardStatement statement)
-            => new(statement.CreditCardStatementId, statement.StatementDate, statement.PeriodStartDate, statement.PeriodEndDate, statement.ClosingBalance, statement.Notes);
+            => new(statement.CreditCardStatementId, statement.StatementDate, statement.PeriodStartDate, statement.PeriodEndDate, statement.ClosingBalance, statement.Notes,
+                new StatementBreakdown(statement.Purchases, statement.InterestCharges, statement.Fees, statement.RefundsAndCredits, statement.OtherAdjustments));
 
         public static LedgerPayment ToLedger(Domain.Entities.CreditCardPayment payment)
-            => new(payment.CreditCardPaymentId, payment.PaymentDate, payment.Amount);
+            => new(payment.CreditCardPaymentId, payment.PaymentDate, payment.Amount, payment.PaysStatementId);
 
         private static List<LedgerPayment> PaymentsBetween(IEnumerable<LedgerPayment> payments, DateOnly afterCutoff, DateOnly upToCutoff)
             => payments.Where(x => x.PaymentDate > afterCutoff && x.PaymentDate <= upToCutoff).ToList();

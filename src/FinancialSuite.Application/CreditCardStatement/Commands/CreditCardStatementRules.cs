@@ -12,6 +12,11 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands
         DateOnly PeriodStartDate { get; }
         DateOnly PeriodEndDate { get; }
         decimal ClosingBalance { get; }
+        decimal? Purchases { get; }
+        decimal? InterestCharges { get; }
+        decimal? Fees { get; }
+        decimal? RefundsAndCredits { get; }
+        decimal? OtherAdjustments { get; }
         string? Notes { get; }
     }
 
@@ -37,6 +42,13 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands
             // Negative = a credit balance (overpaid).
             RuleFor(x => x.ClosingBalance)
                 .InclusiveBetween(-CreditCardRules.MaxAmount, CreditCardRules.MaxAmount);
+
+            // Breakdown amounts are entered as positive numbers; only other adjustments may go either way.
+            RuleFor(x => x.Purchases).InclusiveBetween(0, CreditCardRules.MaxAmount).When(x => x.Purchases != null);
+            RuleFor(x => x.InterestCharges).InclusiveBetween(0, CreditCardRules.MaxAmount).When(x => x.InterestCharges != null);
+            RuleFor(x => x.Fees).InclusiveBetween(0, CreditCardRules.MaxAmount).When(x => x.Fees != null);
+            RuleFor(x => x.RefundsAndCredits).InclusiveBetween(0, CreditCardRules.MaxAmount).When(x => x.RefundsAndCredits != null);
+            RuleFor(x => x.OtherAdjustments).InclusiveBetween(-CreditCardRules.MaxAmount, CreditCardRules.MaxAmount).When(x => x.OtherAdjustments != null);
 
             RuleFor(x => x.Notes).MaximumLength(1000);
         }

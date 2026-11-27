@@ -29,5 +29,6 @@ namespace FinancialSuite.Domain.Entities
         public bool IsActive { get; set; }
         public List<CreditCardStatement> Statements { get; set; } = new List<CreditCardStatement>();
         public List<CreditCardPayment> Payments { get; set; } = new List<CreditCardPayment>();
+        public List<CreditCardInstallmentPlan> InstallmentPlans { get; set; } = new List<CreditCardInstallmentPlan>();
     }
 }

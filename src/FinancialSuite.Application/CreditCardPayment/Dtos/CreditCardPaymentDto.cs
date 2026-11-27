@@ -16,6 +16,16 @@ namespace FinancialSuite.Application.CreditCardPayment.Dtos
         // On or before the card's initial balance date: already part of that balance, so not counted.
         public bool IsBeforeInitialBalance { get; set; }
 
+        // The SOA picked as the one this payment settles; null = not picked.
+        public Guid? PaysStatementId { get; set; }
+        // The bill it settles as displayed: the picked SOA, else the latest SOA cut off before the payment, else the
+        // initial balance. Display only.
+        public DateOnly? PaysForPeriodStartDate { get; set; }
+        public DateOnly? PaysForPeriodEndDate { get; set; }
+        public decimal? PaysForStatementBalance { get; set; }
+        public bool PaysInitialBalance { get; set; }
+        public bool IsPaysForPicked { get; set; }
+
         public string CreatedBy { get; set; } = string.Empty;
         public string DateCreated { get; set; } = string.Empty;
         public string UpdatedBy { get; set; } = string.Empty;

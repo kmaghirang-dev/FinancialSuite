@@ -320,4 +320,313 @@ public class CreditCardDebtCalculatorTest
     [Fact]
     public void Percent_WithNoInitialDebt_IsNull()
         => CreditCardDebtCalculator.Percent(0m, 0m).Should().BeNull();
+
+    // ---- Installment conversions ----
+
+    private static readonly DateOnly Today = new(2026, 12, 10);
+
+    private static LedgerStatement StatementWithBreakdown(DateOnly cutoff, decimal closing, decimal? purchases = null, decimal? interest = null, decimal? fees = null, decimal? refunds = null, decimal? other = null)
+        => new(Guid.NewGuid(), cutoff.AddDays(5), new DateOnly(cutoff.Year, cutoff.Month, 1), cutoff, closing, "", new StatementBreakdown(purchases, interest, fees, refunds, other));
+
+    // 100,000 converted on Oct 12 into 10 monthly charges of 10,000 (0%), the first on Oct 20.
+    private static LedgerInstallmentPlan TenMonthPlan(DateOnly? conversion = null, DateOnly? firstBilling = null, DateOnly? preTermination = null)
+        => new(Guid.NewGuid(), conversion ?? new DateOnly(2026, 10, 12), 100_000m, 10, 10_000m, 0m, firstBilling ?? new DateOnly(2026, 10, 20), preTermination);
+
+    // The example: previous SOA 120,000; paid 20,000; spent 30,000; converted 100,000, first charge on this SOA.
+    // SOA = 120,000 - 20,000 + 30,000 - 100,000 + 10,000 = 40,000.
+    // November: paid 40,000; spent 5,000; second charge 10,000. SOA = 15,000.
+    private static CreditCardLedger ExampleLedger(bool withBreakdown = true)
+    {
+        var statements = withBreakdown
+            ? new[] { StatementWithBreakdown(OctoberCutoff, 40_000m, purchases: 30_000m), StatementWithBreakdown(NovemberCutoff, 15_000m, purchases: 5_000m) }
+            : new[] { Statement(OctoberCutoff, 40_000m), Statement(NovemberCutoff, 15_000m) };
+        var payments = new[] { Payment(new DateOnly(2026, 10, 10), 20_000m), Payment(new DateOnly(2026, 11, 15), 40_000m) };
+        return CreditCardDebtCalculator.Calculate(120_000m, SeptemberCutoff, statements, payments, [TenMonthPlan()], Today);
+    }
+
+    [Fact]
+    public void Calculate_Conversion_SoaDropsButActualDebtIncreases_MatchesTheExample()
+    {
+        // Act
+        var october = ExampleLedger().Periods[0];
+
+        // Assert: bank SOA view
+        october.OpeningBalance.Should().Be(120_000m);
+        october.ClosingBalance.Should().Be(40_000m);
+        october.NetDebtMovement.Should().Be(-80_000m);
+
+        // Assert: actual debt view
+        october.TotalPayments.Should().Be(20_000m);
+        october.InstallmentConversions.Should().Be(100_000m);
+        october.InstallmentConversionCount.Should().Be(1);
+        october.InstallmentPrincipalBilled.Should().Be(10_000m);
+        october.InstallmentInterestBilled.Should().Be(0m);
+        october.EstimatedNetActivity.Should().Be(30_000m);
+        october.AdjustedDebtMovement.Should().Be(10_000m);
+        october.DebtStatus.Should().Be(DebtStatus.Increased);
+        october.ReconciliationDifference.Should().Be(0m);
+        october.InstallmentBalance.Should().Be(90_000m);
+        october.TotalDebt.Should().Be(130_000m);
+    }
+
+    [Fact]
+    public void Calculate_MonthAfterConversion_PaymentCoveringTheInstallmentChargeIsCountedOnce()
+    {
+        // Act
+        var november = ExampleLedger().Periods[1];
+
+        // Assert: SOA down 25,000; actual debt down 35,000 (40,000 paid - 5,000 spent); the 10,000 charge is neither.
+        november.NetDebtMovement.Should().Be(-25_000m);
+        november.InstallmentConversions.Should().Be(0m);
+        november.InstallmentPrincipalBilled.Should().Be(10_000m);
+        november.EstimatedNetActivity.Should().Be(5_000m);
+        november.AdjustedDebtMovement.Should().Be(-35_000m);
+        november.DebtStatus.Should().Be(DebtStatus.Decreased);
+        november.ReconciliationDifference.Should().Be(0m);
+        november.TotalDebt.Should().Be(95_000m);
+    }
+
+    [Fact]
+    public void Calculate_Conversion_TotalDebtAndDebtReductionIncludeTheUnbilledInstallments()
+    {
+        // Act
+        var ledger = ExampleLedger();
+
+        // Assert: Dec 10, before the third charge on Dec 20.
+        ledger.InitialTotalDebt.Should().Be(120_000m);
+        ledger.CurrentOutstanding.Should().Be(15_000m);
+        ledger.InstallmentBalance.Should().Be(80_000m);
+        ledger.CurrentTotalDebt.Should().Be(95_000m);
+        ledger.RemainingInstallmentObligation.Should().Be(80_000m);
+        ledger.DebtReduction.Should().Be(25_000m);
+        ledger.Periods.Sum(x => x.AdjustedDebtMovement).Should().Be(ledger.CurrentTotalDebt - ledger.InitialTotalDebt);
+    }
+
+    [Fact]
+    public void Calculate_ConversionWithoutBreakdown_DerivesTheSameAdjustedMovement()
+    {
+        // Act
+        var october = ExampleLedger(withBreakdown: false).Periods[0];
+
+        // Assert
+        october.HasBreakdown.Should().BeFalse();
+        october.Purchases.Should().BeNull();
+        october.ReconciliationDifference.Should().BeNull();
+        october.EstimatedNetActivity.Should().Be(30_000m);
+        october.AdjustedDebtMovement.Should().Be(10_000m);
+        october.DebtStatus.Should().Be(DebtStatus.Increased);
+    }
+
+    [Fact]
+    public void Calculate_BreakdownThatDoesNotMatchTheSoa_ReportsTheDifference()
+    {
+        // Arrange: purchases entered as 25,000 when the SOA implies 30,000.
+        var statements = new[] { StatementWithBreakdown(OctoberCutoff, 40_000m, purchases: 25_000m) };
+
+        // Act
+        var october = CreditCardDebtCalculator.Calculate(120_000m, SeptemberCutoff, statements, [Payment(new DateOnly(2026, 10, 10), 20_000m)], [TenMonthPlan()], Today).Periods[0];
+
+        // Assert: the SOA-based figures stand; the breakdown is flagged.
+        october.ReconciliationDifference.Should().Be(5_000m);
+        october.AdjustedDebtMovement.Should().Be(10_000m);
+    }
+
+    [Fact]
+    public void Calculate_FullBreakdown_ReconcilesPurchasesInterestFeesRefundsAndOther()
+    {
+        // Arrange: 50,000 → +8,000 purchases +1,200 interest +500 fees -700 refunds +100 other - 3,000 paid = 56,100.
+        var statements = new[] { StatementWithBreakdown(OctoberCutoff, 56_100m, 8_000m, 1_200m, 500m, 700m, 100m) };
+
+        // Act
+        var october = CreditCardDebtCalculator.Calculate(50_000m, SeptemberCutoff, statements, [Payment(new DateOnly(2026, 10, 10), 3_000m)], [], Today).Periods[0];
+
+        // Assert
+        october.HasBreakdown.Should().BeTrue();
+        october.ReconciliationDifference.Should().Be(0m);
+        october.AdjustedDebtMovement.Should().Be(6_100m);
+        october.AdjustedDebtMovement.Should().Be(october.NetDebtMovement);
+    }
+
+    [Fact]
+    public void Calculate_InstallmentInterestAndFees_AreTheOnlyPartOfTheChargesThatIncreaseTheDebt()
+    {
+        // Arrange: 12,000 over 12 months at 1,100 (100 interest each), 500 processing fee, no other activity.
+        // SOA = 50,000 - 12,000 + 1,100 + 500 = 39,600.
+        var plan = new LedgerInstallmentPlan(Guid.NewGuid(), new DateOnly(2026, 10, 5), 12_000m, 12, 1_100m, 500m, new DateOnly(2026, 10, 20));
+        var statements = new[] { StatementWithBreakdown(OctoberCutoff, 39_600m, purchases: 0m) };
+
+        // Act
+        var october = CreditCardDebtCalculator.Calculate(50_000m, SeptemberCutoff, statements, [], [plan], Today).Periods[0];
+
+        // Assert
+        october.NetDebtMovement.Should().Be(-10_400m);
+        october.InstallmentInterestBilled.Should().Be(100m);
+        october.InstallmentFeesBilled.Should().Be(500m);
+        october.AdjustedDebtMovement.Should().Be(600m);
+        october.EstimatedNetActivity.Should().Be(600m);
+        october.ReconciliationDifference.Should().Be(0m);
+    }
+
+    [Fact]
+    public void Calculate_PlanConvertedBeforeTheInitialBalance_IsPartOfTheStartingDebtNotAConversion()
+    {
+        // Arrange: converted Aug 1, charges from Aug 20; the Aug and Sep charges are already in the 50,000.
+        var plan = TenMonthPlan(new DateOnly(2026, 8, 1), new DateOnly(2026, 8, 20));
+        var statements = new[] { Statement(OctoberCutoff, 60_000m) };
+
+        // Act
+        var ledger = CreditCardDebtCalculator.Calculate(50_000m, SeptemberCutoff, statements, [], [plan], Today);
+
+        // Assert
+        ledger.InitialInstallmentBalance.Should().Be(80_000m);
+        ledger.InitialTotalDebt.Should().Be(130_000m);
+        ledger.CountedConversions.Should().BeEmpty();
+        var october = ledger.Periods.Single();
+        october.InstallmentConversions.Should().Be(0m);
+        october.InstallmentPrincipalBilled.Should().Be(10_000m);
+        october.AdjustedDebtMovement.Should().Be(0m);
+        october.DebtStatus.Should().Be(DebtStatus.NoChange);
+        ledger.InstallmentPlans.Single().IsPreExisting.Should().BeTrue();
+    }
+
+    [Fact]
+    public void Calculate_PreTermination_MovesTheRemainingPrincipalOntoTheSoaWithoutChangingTheDebt()
+    {
+        // Arrange: pre-terminated Nov 5; SOA Nov = 40,000 + 90,000 = 130,000 with nothing else.
+        var plan = TenMonthPlan(preTermination: new DateOnly(2026, 11, 5));
+        var statements = new[] { Statement(OctoberCutoff, 40_000m), Statement(NovemberCutoff, 130_000m) };
+
+        // Act
+        var ledger = CreditCardDebtCalculator.Calculate(120_000m, SeptemberCutoff, statements, [Payment(new DateOnly(2026, 10, 10), 20_000m)], [plan], Today);
+
+        // Assert
+        var november = ledger.Periods[1];
+        november.NetDebtMovement.Should().Be(90_000m);
+        november.InstallmentPrincipalBilled.Should().Be(90_000m);
+        november.AdjustedDebtMovement.Should().Be(0m);
+        ledger.InstallmentBalance.Should().Be(0m);
+        ledger.InstallmentPlans.Single().Status.Should().Be(InstallmentPlanStatus.PreTerminated);
+    }
+
+    [Fact]
+    public void Calculate_ConversionInTheOpenPeriod_LowersTheCardBalanceButNotTheTotalDebt()
+    {
+        // Arrange: no statement yet; 100,000 converted Oct 12, first charge Nov 20; today Nov 1.
+        var plan = TenMonthPlan(firstBilling: new DateOnly(2026, 11, 20));
+
+        // Act
+        var ledger = CreditCardDebtCalculator.Calculate(120_000m, SeptemberCutoff, [], [], [plan], new DateOnly(2026, 11, 1));
+
+        // Assert
+        ledger.OpenPeriod.InstallmentConversionsSoFar.Should().Be(100_000m);
+        ledger.CurrentOutstanding.Should().Be(20_000m);
+        ledger.InstallmentBalance.Should().Be(100_000m);
+        ledger.CurrentTotalDebt.Should().Be(120_000m);
+        ledger.OpenPeriod.AdjustedDebtMovementSoFar.Should().Be(0m);
+        ledger.DebtReduction.Should().Be(0m);
+    }
+
+    // ---- Which bill a payment settles ----
+
+    // Sep 30 baseline 100,000; Oct SOA 60,000; Nov SOA 45,000. Oct 10 pays the baseline; Nov 5 pays October.
+    private static (LedgerStatement October, LedgerStatement November, LedgerPayment[] Payments) BillScenario(Guid? novemberPaymentPays = null)
+    {
+        var october = Statement(OctoberCutoff, 60_000m);
+        var november = Statement(NovemberCutoff, 45_000m);
+        var payments = new[] { Payment(new DateOnly(2026, 10, 10), 50_000m), new LedgerPayment(Guid.NewGuid(), new DateOnly(2026, 11, 5), 20_000m, novemberPaymentPays) };
+        return (october, november, payments);
+    }
+
+    [Fact]
+    public void Calculate_PaymentsSettleTheLatestStatementBeforeThemByDefault()
+    {
+        // Arrange
+        var (october, november, payments) = BillScenario();
+
+        // Act
+        var ledger = CreditCardDebtCalculator.Calculate(100_000m, SeptemberCutoff, [october, november], payments, [], Today);
+
+        // Assert
+        ledger.PaidTowardInitialBalance.Should().Be(50_000m);
+        ledger.Periods[0].PaidTowardStatement.Should().Be(20_000m);
+        ledger.Periods[0].AmountLeftToPay.Should().Be(40_000m);
+        ledger.Periods[0].IsFullyPaid.Should().BeFalse();
+        ledger.Periods[1].PaidTowardStatement.Should().Be(0m);
+    }
+
+    [Fact]
+    public void Calculate_PickedStatement_ChangesOnlyWhichBillIsPaidNeverTheBalances()
+    {
+        // Arrange: the same Nov 5 payment untagged, tagged to October, and tagged to November.
+        var (october, november, untagged) = BillScenario();
+        var tagged = new[] { untagged[0], untagged[1] with { PaysStatementId = october.StatementId } };
+        var taggedToNovember = new[] { untagged[0], untagged[1] with { PaysStatementId = november.StatementId } };
+
+        // Act
+        var before = CreditCardDebtCalculator.Calculate(100_000m, SeptemberCutoff, [october, november], untagged, [], Today);
+        var withTag = CreditCardDebtCalculator.Calculate(100_000m, SeptemberCutoff, [october, november], tagged, [], Today);
+        var otherTag = CreditCardDebtCalculator.Calculate(100_000m, SeptemberCutoff, [october, november], taggedToNovember, [], Today);
+
+        // Assert: every balance figure is identical whatever the tag says.
+        foreach (var ledger in new[] { withTag, otherTag })
+        {
+            ledger.Periods.Select(p => (p.TotalPayments, p.EstimatedNetActivity, p.NetDebtMovement, p.AdjustedDebtMovement, p.DebtStatus))
+                .Should().Equal(before.Periods.Select(p => (p.TotalPayments, p.EstimatedNetActivity, p.NetDebtMovement, p.AdjustedDebtMovement, p.DebtStatus)));
+            ledger.CurrentOutstanding.Should().Be(before.CurrentOutstanding);
+            ledger.DebtReduction.Should().Be(before.DebtReduction);
+        }
+
+        // Only the bill attribution moves.
+        withTag.Periods[0].PaidTowardStatement.Should().Be(20_000m);
+        otherTag.Periods[0].PaidTowardStatement.Should().Be(0m);
+        otherTag.Periods[1].PaidTowardStatement.Should().Be(20_000m);
+    }
+
+    [Fact]
+    public void Calculate_Conversion_SettlesPartOfTheBillItWasTakenFrom()
+    {
+        // Act: 120,000 baseline; 20,000 paid Oct 10 and 100,000 converted Oct 12; October SOA 40,000 paid Nov 15.
+        var ledger = ExampleLedger();
+
+        // Assert
+        ledger.PaidTowardInitialBalance.Should().Be(20_000m);
+        ledger.ConvertedFromInitialBalance.Should().Be(100_000m);
+        var october = ledger.Periods[0];
+        october.PaidTowardStatement.Should().Be(40_000m);
+        october.ConvertedFromStatement.Should().Be(0m);
+        october.IsFullyPaid.Should().BeTrue();
+        october.AmountLeftToPay.Should().Be(0m);
+    }
+
+    [Fact]
+    public void FindBillPaidBy_PickedStatementWins_ElseTheLatestBefore_ElseTheInitialBalance()
+    {
+        // Arrange
+        var october = Statement(OctoberCutoff, 1m);
+        var november = Statement(NovemberCutoff, 1m);
+        var statements = new[] { november, october };
+
+        // Act + Assert
+        CreditCardDebtCalculator.FindBillPaidBy(Payment(new DateOnly(2026, 12, 3), 1m), SeptemberCutoff, statements).Should().Be(new PaidBill(november, false, false));
+        CreditCardDebtCalculator.FindBillPaidBy(new LedgerPayment(Guid.NewGuid(), new DateOnly(2026, 12, 3), 1m, october.StatementId), SeptemberCutoff, statements).Should().Be(new PaidBill(october, false, true));
+        CreditCardDebtCalculator.FindBillPaidBy(Payment(new DateOnly(2026, 10, 15), 1m), SeptemberCutoff, statements).Should().Be(new PaidBill(null, true, false));
+        CreditCardDebtCalculator.FindBillPaidBy(Payment(SeptemberCutoff, 1m), SeptemberCutoff, statements).Should().Be(new PaidBill(null, false, false));
+    }
+
+    [Fact]
+    public void Calculate_WithoutInstallments_AdjustedMovementEqualsTheSoaDifference()
+    {
+        // Arrange: the existing October example (100,000 → 105,000, 10,000 paid).
+        var statements = new[] { Statement(OctoberCutoff, 105_000m) };
+        var payments = new[] { Payment(new DateOnly(2026, 10, 15), 10_000m) };
+
+        // Act
+        var period = CreditCardDebtCalculator.Calculate(100_000m, SeptemberCutoff, statements, payments).Periods.Single();
+
+        // Assert
+        period.AdjustedDebtMovement.Should().Be(period.NetDebtMovement);
+        period.EstimatedNetActivity.Should().Be(15_000m);
+        period.InstallmentBalance.Should().Be(0m);
+        period.TotalDebt.Should().Be(105_000m);
+    }
 }

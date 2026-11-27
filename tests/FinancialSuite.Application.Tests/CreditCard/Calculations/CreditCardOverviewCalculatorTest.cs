@@ -136,6 +136,75 @@ public class CreditCardOverviewCalculatorTest
             ("2026-12", 142_000m, true));
     }
 
+    // 120,000 on Sep 30; Oct: paid 20,000, spent 30,000, converted 100,000 into 10 x 10,000 (first charge Oct 20),
+    // SOA 40,000; Nov: paid 40,000, spent 5,000, SOA 15,000.
+    private static Domain.Entities.CreditCard ConvertedCard()
+    {
+        var card = Card("Metrobank", 120_000m, new DateOnly(2026, 9, 30));
+        AddStatement(card, new DateOnly(2026, 10, 31), 40_000m);
+        AddStatement(card, new DateOnly(2026, 11, 30), 15_000m);
+        card.Statements[0].Purchases = 30_000m;
+        AddPayment(card, new DateOnly(2026, 10, 10), 20_000m);
+        AddPayment(card, new DateOnly(2026, 11, 15), 40_000m);
+        card.InstallmentPlans.Add(new Domain.Entities.CreditCardInstallmentPlan
+        {
+            CreditCardInstallmentPlanId = Guid.NewGuid(),
+            CreditCardId = card.CreditCardId,
+            ConversionDate = new DateOnly(2026, 10, 12),
+            ConvertedAmount = 100_000m,
+            TermMonths = 10,
+            MonthlyAmortization = 10_000m,
+            FirstBillingDate = new DateOnly(2026, 10, 20)
+        });
+        return card;
+    }
+
+    [Fact]
+    public void Build_WithAConversion_SummaryUsesActualDebtNotTheSoaDrop()
+    {
+        // Act
+        var summary = CreditCardOverviewCalculator.Build([ConvertedCard()], null, null, Today).Summary;
+
+        // Assert
+        summary.NetDebtMovement.Should().Be(-105_000m);
+        summary.AdjustedDebtMovement.Should().Be(-25_000m);
+        summary.DebtStatus.Should().Be(DebtStatus.Decreased);
+        summary.InstallmentConversions.Should().Be(100_000m);
+        summary.InstallmentConversionCount.Should().Be(1);
+        summary.TotalOutstanding.Should().Be(15_000m);
+        summary.TotalInstallmentBalance.Should().Be(80_000m);
+        summary.TotalDebt.Should().Be(95_000m);
+        summary.RemainingInstallmentObligation.Should().Be(80_000m);
+        summary.DebtReduction.Should().Be(25_000m);
+    }
+
+    [Fact]
+    public void Build_WithAConversion_MonthlyTotalsKeepTheConversionOutOfTheDebtMovement()
+    {
+        // Act
+        var totals = CreditCardOverviewCalculator.Build([ConvertedCard()], null, null, Today).PeriodTotals;
+
+        // Assert
+        totals.Select(x => (x.Month, x.Purchases, x.TotalPayments, x.InstallmentConversions, x.NetDebtMovement, x.AdjustedDebtMovement, x.InstallmentBalance))
+            .Should().Equal(
+                ("2026-10", (decimal?)30_000m, 20_000m, 100_000m, -80_000m, 10_000m, 90_000m),
+                ("2026-11", (decimal?)null, 40_000m, 0m, -25_000m, -35_000m, 80_000m));
+    }
+
+    [Fact]
+    public void Build_WithAConversion_BalanceTrendShowsTheInstallmentBalanceAlongsideTheSoa()
+    {
+        // Act
+        var trend = CreditCardOverviewCalculator.Build([ConvertedCard()], null, null, Today).BalanceTrend;
+
+        // Assert
+        trend.Select(x => (x.Month, x.Balance, x.InstallmentBalance, x.TotalDebt)).Should().Equal(
+            ("2026-09", 120_000m, 0m, 120_000m),
+            ("2026-10", 40_000m, 90_000m, 130_000m),
+            ("2026-11", 15_000m, 80_000m, 95_000m),
+            ("2026-12", 15_000m, 80_000m, 95_000m));
+    }
+
     [Fact]
     public void Build_WithNoCards_ReturnsZeroTotals()
     {

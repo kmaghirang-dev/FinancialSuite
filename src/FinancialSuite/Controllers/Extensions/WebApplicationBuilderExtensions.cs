@@ -1,4 +1,5 @@
 ﻿using Microsoft.OpenApi;
+using FinancialSuite.API.BackgroundServices;
 using FinancialSuite.API.Middlewares;
 using Serilog;
 
@@ -27,6 +28,9 @@ namespace FinancialSuite.API.Controllers.Extensions
 
             builder.Services.AddScoped<ErrorHandlingMiddleware>();
             builder.Services.AddScoped<RequestTimeLoggingMiddleware>();
+
+            builder.Services.AddHostedService<LoanAdvanceBackgroundService>();
+            builder.Services.AddHostedService<ScheduledPaymentBackgroundService>();
 
             builder.Host.UseSerilog((context, configuration) =>
                 configuration.ReadFrom.Configuration(context.Configuration)

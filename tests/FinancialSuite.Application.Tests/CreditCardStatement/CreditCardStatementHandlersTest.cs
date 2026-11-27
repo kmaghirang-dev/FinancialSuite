@@ -225,6 +225,24 @@ public class CreditCardStatementHandlersTest
     }
 
     [Fact]
+    public async Task Delete_StatementAPaymentWasTaggedToPay_ClearsTheTag()
+    {
+        // Arrange
+        var card = SetupCard();
+        var october = card.Statements.First();
+        var payment = card.Payments.Single();
+        payment.PaysStatementId = october.CreditCardStatementId;
+        _statementRepositoryMock.Setup(repo => repo.GetByIdAsync(october.CreditCardStatementId)).ReturnsAsync(october);
+        var handler = new DeleteCreditCardStatementCommandHandler(new Mock<ILogger<DeleteCreditCardStatementCommandHandler>>().Object, _statementRepositoryMock.Object, _cardRepositoryMock.Object);
+
+        // Act
+        await handler.Handle(new DeleteCreditCardStatementCommand(october.CreditCardStatementId), CancellationToken.None);
+
+        // Assert
+        payment.PaysStatementId.Should().BeNull();
+    }
+
+    [Fact]
     public void Preview_NewStatement_ShowsPreviousBalancePaymentsAndTheCalculatedActivity()
     {
         // Arrange
@@ -311,5 +329,71 @@ public class CreditCardStatementHandlersTest
 
         // Assert
         preview.Problem.Should().StartWith("This period overlaps");
+    }
+
+    [Fact]
+    public async Task Create_WithBreakdown_StoresTheBreakdownAmounts()
+    {
+        // Arrange
+        var card = SetupCard();
+
+        // Act
+        await CreateHandler().Handle(new CreateCreditCardStatementCommand
+        {
+            CreditCardId = card.CreditCardId,
+            StatementDate = new DateOnly(2026, 12, 31),
+            PeriodStartDate = new DateOnly(2026, 12, 1),
+            PeriodEndDate = new DateOnly(2026, 12, 31),
+            ClosingBalance = 98_000m,
+            Purchases = 2_500m,
+            InterestCharges = 400m,
+            Fees = 100m,
+            RefundsAndCredits = null,
+            OtherAdjustments = null
+        }, CancellationToken.None);
+
+        // Assert
+        var created = card.Statements.Single(x => x.PeriodEndDate == new DateOnly(2026, 12, 31));
+        created.Purchases.Should().Be(2_500m);
+        created.InterestCharges.Should().Be(400m);
+        created.Fees.Should().Be(100m);
+        created.RefundsAndCredits.Should().BeNull();
+        created.OtherAdjustments.Should().BeNull();
+    }
+
+    [Fact]
+    public void Preview_WithAConversionInThePeriod_ShowsTheAdjustedMovementAndReconciliation()
+    {
+        // Arrange: 60,000 of the 95,000 converted on Dec 5 into 6 x 10,000, first charge Dec 20; 5,000 spent.
+        // SOA = 95,000 - 60,000 + 10,000 + 5,000 = 50,000.
+        var card = SetupCard();
+        card.InstallmentPlans.Add(new Domain.Entities.CreditCardInstallmentPlan
+        {
+            CreditCardInstallmentPlanId = Guid.NewGuid(),
+            CreditCardId = card.CreditCardId,
+            ConversionDate = new DateOnly(2026, 12, 5),
+            ConvertedAmount = 60_000m,
+            TermMonths = 6,
+            MonthlyAmortization = 10_000m,
+            FirstBillingDate = new DateOnly(2026, 12, 20)
+        });
+
+        // Act
+        var preview = GetCreditCardStatementPreviewQueryHandler.Preview(card, new GetCreditCardStatementPreviewQuery
+        {
+            CreditCardId = card.CreditCardId,
+            PeriodStartDate = new DateOnly(2026, 12, 1),
+            PeriodEndDate = new DateOnly(2026, 12, 31),
+            ClosingBalance = 50_000m,
+            Purchases = 5_000m
+        });
+
+        // Assert
+        preview.NetDebtMovement.Should().Be(-45_000m);
+        preview.InstallmentConversions.Should().Be(60_000m);
+        preview.InstallmentPrincipalBilled.Should().Be(10_000m);
+        preview.AdjustedDebtMovement.Should().Be(5_000m);
+        preview.DebtStatus.Should().Be("Increased");
+        preview.ReconciliationDifference.Should().Be(0m);
     }
 }

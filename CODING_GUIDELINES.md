@@ -82,7 +82,7 @@ Solution file: `FinancialSuite.slnx`. All projects target `net8.0` with `<Nullab
 
 Note that the API project **folder** is `FinancialSuite/` but its namespace is `FinancialSuite.API` (e.g. `FinancialSuite/Controllers/DropDownCategoryController.cs` declares `namespace FinancialSuite.API.Controllers`).
 
-There are **no test projects** in the solution. There is no UI/client project; this is an API only.
+There are **no test projects** in the solution. There is no UI/client project in this solution; this is an API only. The UI is a separate Next.js app at `D:\Codes\Personal\FinancialSuite\UI` (sibling folder of this repo).
 
 ### 2.2 Where things live
 

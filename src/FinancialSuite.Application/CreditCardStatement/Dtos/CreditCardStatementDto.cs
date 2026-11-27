@@ -10,6 +10,12 @@ namespace FinancialSuite.Application.CreditCardStatement.Dtos
         public DateOnly PeriodEndDate { get; set; }
         public decimal OpeningBalance { get; set; }
         public decimal ClosingBalance { get; set; }
+        // Optional SOA breakdown; blank = not entered. Installment conversions and charges come from the installment plans.
+        public decimal? Purchases { get; set; }
+        public decimal? InterestCharges { get; set; }
+        public decimal? Fees { get; set; }
+        public decimal? RefundsAndCredits { get; set; }
+        public decimal? OtherAdjustments { get; set; }
         public string Notes { get; set; } = string.Empty;
         public string CreatedBy { get; set; } = string.Empty;
         public string DateCreated { get; set; } = string.Empty;
@@ -30,8 +36,19 @@ namespace FinancialSuite.Application.CreditCardStatement.Dtos
         // Null until a closing balance is given.
         public decimal? NewBalance { get; set; }
         public decimal? EstimatedNetActivity { get; set; }
+        // Bank SOA difference.
         public decimal? NetDebtMovement { get; set; }
+        // Known without a closing balance: they come from the card's installment plans.
+        public decimal InstallmentConversions { get; set; }
+        public int InstallmentConversionCount { get; set; }
+        public decimal InstallmentPrincipalBilled { get; set; }
+        public decimal InstallmentInterestBilled { get; set; }
+        public decimal InstallmentFeesBilled { get; set; }
+        // Change in total debt; DebtStatus comes from this.
+        public decimal? AdjustedDebtMovement { get; set; }
         public string? DebtStatus { get; set; }
+        // Null unless both a closing balance and a breakdown are given.
+        public decimal? ReconciliationDifference { get; set; }
         // Statements after this one whose opening balance and activity will be recalculated.
         public int LaterStatementCount { get; set; }
         // Why the statement cannot be saved as entered (e.g. an overlapping period); null when it can.

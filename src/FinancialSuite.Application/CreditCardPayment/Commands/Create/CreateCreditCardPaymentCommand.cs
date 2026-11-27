@@ -9,5 +9,6 @@ namespace FinancialSuite.Application.CreditCardPayment.Commands.Create
         public decimal Amount { get; set; }
         public string? PaymentReference { get; set; }
         public string? Notes { get; set; }
+        public Guid? PaysStatementId { get; set; }
     }
 }

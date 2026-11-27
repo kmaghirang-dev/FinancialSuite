@@ -13,6 +13,11 @@ namespace FinancialSuite.Application.CreditCardPayment.Dtos
                 .ForMember(dest => dest.CreditCardName, opt => opt.MapFrom(src => src.CreditCard == null ? string.Empty : CreditCardOverviewCalculator.DisplayName(src.CreditCard)))
                 .ForMember(dest => dest.StatementId, opt => opt.Ignore())
                 .ForMember(dest => dest.StatementPeriodEndDate, opt => opt.Ignore())
+                .ForMember(dest => dest.PaysForPeriodStartDate, opt => opt.Ignore())
+                .ForMember(dest => dest.PaysForPeriodEndDate, opt => opt.Ignore())
+                .ForMember(dest => dest.PaysForStatementBalance, opt => opt.Ignore())
+                .ForMember(dest => dest.PaysInitialBalance, opt => opt.Ignore())
+                .ForMember(dest => dest.IsPaysForPicked, opt => opt.Ignore())
                 .ForMember(dest => dest.DateCreated, opt => opt.MapFrom(src => src.DateCreated.ToString("MM-dd-yyyy")))
                 .ForMember(dest => dest.DateUpdated, opt => opt.MapFrom(src => src.DateUpdated.ToString("MM-dd-yyyy")));
 

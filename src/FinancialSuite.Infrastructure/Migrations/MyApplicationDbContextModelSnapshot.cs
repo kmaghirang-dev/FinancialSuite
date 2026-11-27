@@ -84,6 +84,72 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.ToTable("CreditCards");
                 });
 
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.CreditCardInstallmentPlan", b =>
+                {
+                    b.Property<Guid>("CreditCardInstallmentPlanId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("ConversionDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ConvertedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("CreditCardId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("DateCreated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DateUpdated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("FirstBillingDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("MonthlyAmortization")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly?>("PreTerminationDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("ProcessingFee")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("TermMonths")
+                        .HasColumnType("int");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("CreditCardInstallmentPlanId");
+
+                    b.HasIndex("CreditCardId", "ConversionDate");
+
+                    b.ToTable("CreditCardInstallmentPlans");
+                });
+
             modelBuilder.Entity("FinancialSuite.Domain.Entities.CreditCardPayment", b =>
                 {
                     b.Property<Guid>("CreditCardPaymentId")
@@ -121,12 +187,17 @@ namespace FinancialSuite.Infrastructure.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
+                    b.Property<Guid?>("PaysStatementId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("UpdatedBy")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
                     b.HasKey("CreditCardPaymentId");
+
+                    b.HasIndex("PaysStatementId");
 
                     b.HasIndex("CreditCardId", "PaymentDate");
 
@@ -157,6 +228,14 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.Property<DateTime>("DateUpdated")
                         .HasColumnType("datetime2");
 
+                    b.Property<decimal?>("Fees")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("InterestCharges")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<string>("Notes")
                         .IsRequired()
                         .HasMaxLength(1000)
@@ -166,11 +245,23 @@ namespace FinancialSuite.Infrastructure.Migrations
                         .HasPrecision(18, 2)
                         .HasColumnType("decimal(18,2)");
 
+                    b.Property<decimal?>("OtherAdjustments")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
                     b.Property<DateOnly>("PeriodEndDate")
                         .HasColumnType("date");
 
                     b.Property<DateOnly>("PeriodStartDate")
                         .HasColumnType("date");
+
+                    b.Property<decimal?>("Purchases")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal?>("RefundsAndCredits")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<DateOnly>("StatementDate")
                         .HasColumnType("date");
@@ -253,7 +344,16 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.Property<Guid>("DropDownCategoryId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("ForMoneyIn")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("ForMoneyOut")
+                        .HasColumnType("bit");
+
                     b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("SupportsAutoDeduction")
                         .HasColumnType("bit");
 
                     b.Property<string>("UpdatedBy")
@@ -299,10 +399,17 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.ToTable("ErrorLogs");
                 });
 
-            modelBuilder.Entity("FinancialSuite.Domain.Entities.MediaLibrary", b =>
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LedgerTransaction", b =>
                 {
-                    b.Property<Guid>("MediaId")
+                    b.Property<Guid>("LedgerTransactionId")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("CategoryDetailId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("CategoryId")
@@ -319,45 +426,74 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.Property<DateTime>("DateUpdated")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Details")
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ExternalReference")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid?>("LoanPaymentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PaymentMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Remarks")
                         .IsRequired()
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
-                    b.Property<int>("EpisodeNo")
-                        .HasColumnType("int");
-
-                    b.Property<bool>("IsActive")
-                        .HasColumnType("bit");
-
-                    b.Property<int>("Season")
-                        .HasColumnType("int");
-
-                    b.Property<Guid>("StatusId")
+                    b.Property<Guid?>("ScheduledPaymentId")
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Title")
+                    b.Property<DateOnly?>("ScheduledPeriodDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly>("TransactionDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("TransactionType")
                         .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("nvarchar(200)");
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
 
                     b.Property<string>("UpdatedBy")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.HasKey("MediaId");
+                    b.HasKey("LedgerTransactionId");
+
+                    b.HasIndex("CategoryDetailId");
 
                     b.HasIndex("CategoryId");
 
-                    b.HasIndex("StatusId");
+                    b.HasIndex("LoanPaymentId")
+                        .IsUnique()
+                        .HasFilter("[LoanPaymentId] IS NOT NULL");
 
-                    b.ToTable("MediaLibrary");
+                    b.HasIndex("PaymentMethodId");
+
+                    b.HasIndex("CreatedBy", "ExternalReference")
+                        .IsUnique()
+                        .HasFilter("[ExternalReference] <> ''");
+
+                    b.HasIndex("CreatedBy", "TransactionDate");
+
+                    b.HasIndex("ScheduledPaymentId", "ScheduledPeriodDate")
+                        .IsUnique()
+                        .HasFilter("[ScheduledPaymentId] IS NOT NULL AND [ScheduledPeriodDate] IS NOT NULL");
+
+                    b.ToTable("LedgerTransactions");
                 });
 
-            modelBuilder.Entity("FinancialSuite.Domain.Entities.Project", b =>
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.Loan", b =>
                 {
-                    b.Property<Guid>("ProjectId")
+                    b.Property<Guid>("LoanId")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
@@ -372,33 +508,310 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.Property<DateTime>("DateUpdated")
                         .HasColumnType("datetime2");
 
-                    b.Property<string>("Description")
-                        .HasMaxLength(500)
-                        .HasColumnType("nvarchar(500)");
-
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
+
+                    b.Property<Guid>("LoanTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("MonthlyAmortization")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.Property<string>("OwnerId")
+                    b.Property<string>("Notes")
                         .IsRequired()
-                        .HasMaxLength(450)
-                        .HasColumnType("nvarchar(450)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("PaymentDueDay")
+                        .HasColumnType("int");
+
+                    b.Property<string>("PaymentMethod")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<int>("TermMonths")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TermUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
 
                     b.Property<string>("UpdatedBy")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
 
-                    b.HasKey("ProjectId");
+                    b.HasKey("LoanId");
 
-                    b.HasIndex("OwnerId");
+                    b.HasIndex("LoanTypeId");
 
-                    b.ToTable("Projects");
+                    b.ToTable("Loans");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LoanAdvanceAdjustment", b =>
+                {
+                    b.Property<Guid>("LoanAdvanceAdjustmentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("AdjustmentDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("DateCreated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DateUpdated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("LoanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Type")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("LoanAdvanceAdjustmentId");
+
+                    b.HasIndex("LoanId", "AdjustmentDate");
+
+                    b.ToTable("LoanAdvanceAdjustments");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LoanAdvanceDeduction", b =>
+                {
+                    b.Property<Guid>("LoanAdvanceDeductionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("DateCreated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DateUpdated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly>("DeductionDate")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsReversed")
+                        .HasColumnType("bit");
+
+                    b.Property<Guid>("LoanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("PeriodNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReversalReason")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("ReversedDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("LoanAdvanceDeductionId");
+
+                    b.HasIndex("LoanId", "PeriodNumber");
+
+                    b.ToTable("LoanAdvanceDeductions");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LoanPayment", b =>
+                {
+                    b.Property<Guid>("LoanPaymentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AdvanceAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<decimal>("AppliedAmount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("DateCreated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DateUpdated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("LoanId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Notes")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly>("PaymentDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("PeriodNumber")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenceNumber")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("LoanPaymentId");
+
+                    b.HasIndex("LoanId", "PeriodNumber");
+
+                    b.ToTable("LoanPayments");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.ScheduledPayment", b =>
+                {
+                    b.Property<Guid>("ScheduledPaymentId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("Amount")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid?>("CategoryDetailId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CreatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("DateCreated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("DateUpdated")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("FrequencyInterval")
+                        .HasColumnType("int");
+
+                    b.Property<string>("FrequencyUnit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateOnly?>("NextGenerationDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("PaymentMethodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Remarks")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("TransactionType")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("nvarchar(10)");
+
+                    b.Property<string>("UpdatedBy")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("ScheduledPaymentId");
+
+                    b.HasIndex("CategoryDetailId");
+
+                    b.HasIndex("CategoryId");
+
+                    b.HasIndex("PaymentMethodId");
+
+                    b.ToTable("ScheduledPayments");
                 });
 
             modelBuilder.Entity("FinancialSuite.Domain.Entities.User", b =>
@@ -607,6 +1020,17 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.ToTable("AspNetUserTokens", (string)null);
                 });
 
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.CreditCardInstallmentPlan", b =>
+                {
+                    b.HasOne("FinancialSuite.Domain.Entities.CreditCard", "CreditCard")
+                        .WithMany("InstallmentPlans")
+                        .HasForeignKey("CreditCardId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("CreditCard");
+                });
+
             modelBuilder.Entity("FinancialSuite.Domain.Entities.CreditCardPayment", b =>
                 {
                     b.HasOne("FinancialSuite.Domain.Entities.CreditCard", "CreditCard")
@@ -615,7 +1039,14 @@ namespace FinancialSuite.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
+                    b.HasOne("FinancialSuite.Domain.Entities.CreditCardStatement", "PaysStatement")
+                        .WithMany()
+                        .HasForeignKey("PaysStatementId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.Navigation("CreditCard");
+
+                    b.Navigation("PaysStatement");
                 });
 
             modelBuilder.Entity("FinancialSuite.Domain.Entities.CreditCardStatement", b =>
@@ -640,34 +1071,114 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.Navigation("DropDownCategory");
                 });
 
-            modelBuilder.Entity("FinancialSuite.Domain.Entities.MediaLibrary", b =>
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LedgerTransaction", b =>
                 {
-                    b.HasOne("FinancialSuite.Domain.Entities.DropDownDetail", "Category")
-                        .WithMany("MediaLibraryCategory")
+                    b.HasOne("FinancialSuite.Domain.Entities.DropDownDetail", "CategoryDetail")
+                        .WithMany()
+                        .HasForeignKey("CategoryDetailId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("FinancialSuite.Domain.Entities.DropDownCategory", "Category")
+                        .WithMany()
                         .HasForeignKey("CategoryId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
-                    b.HasOne("FinancialSuite.Domain.Entities.DropDownDetail", "Status")
-                        .WithMany("MediaLibraryStatus")
-                        .HasForeignKey("StatusId")
+                    b.HasOne("FinancialSuite.Domain.Entities.LoanPayment", "LoanPayment")
+                        .WithMany()
+                        .HasForeignKey("LoanPaymentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("FinancialSuite.Domain.Entities.DropDownDetail", "PaymentMethod")
+                        .WithMany()
+                        .HasForeignKey("PaymentMethodId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("FinancialSuite.Domain.Entities.ScheduledPayment", "ScheduledPayment")
+                        .WithMany("Transactions")
+                        .HasForeignKey("ScheduledPaymentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Category");
+
+                    b.Navigation("CategoryDetail");
+
+                    b.Navigation("LoanPayment");
+
+                    b.Navigation("PaymentMethod");
+
+                    b.Navigation("ScheduledPayment");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.Loan", b =>
+                {
+                    b.HasOne("FinancialSuite.Domain.Entities.DropDownDetail", "LoanType")
+                        .WithMany()
+                        .HasForeignKey("LoanTypeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("LoanType");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LoanAdvanceAdjustment", b =>
+                {
+                    b.HasOne("FinancialSuite.Domain.Entities.Loan", "Loan")
+                        .WithMany("AdvanceAdjustments")
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Loan");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LoanAdvanceDeduction", b =>
+                {
+                    b.HasOne("FinancialSuite.Domain.Entities.Loan", "Loan")
+                        .WithMany("AdvanceDeductions")
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Loan");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.LoanPayment", b =>
+                {
+                    b.HasOne("FinancialSuite.Domain.Entities.Loan", "Loan")
+                        .WithMany("Payments")
+                        .HasForeignKey("LoanId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Loan");
+                });
+
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.ScheduledPayment", b =>
+                {
+                    b.HasOne("FinancialSuite.Domain.Entities.DropDownDetail", "CategoryDetail")
+                        .WithMany()
+                        .HasForeignKey("CategoryDetailId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("FinancialSuite.Domain.Entities.DropDownCategory", "Category")
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("FinancialSuite.Domain.Entities.DropDownDetail", "PaymentMethod")
+                        .WithMany()
+                        .HasForeignKey("PaymentMethodId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.Navigation("Category");
 
-                    b.Navigation("Status");
-                });
+                    b.Navigation("CategoryDetail");
 
-            modelBuilder.Entity("FinancialSuite.Domain.Entities.Project", b =>
-                {
-                    b.HasOne("FinancialSuite.Domain.Entities.User", "Owner")
-                        .WithMany("OwnedProjects")
-                        .HasForeignKey("OwnerId")
-                        .OnDelete(DeleteBehavior.NoAction)
-                        .IsRequired();
-
-                    b.Navigation("Owner");
+                    b.Navigation("PaymentMethod");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<string>", b =>
@@ -723,6 +1234,8 @@ namespace FinancialSuite.Infrastructure.Migrations
 
             modelBuilder.Entity("FinancialSuite.Domain.Entities.CreditCard", b =>
                 {
+                    b.Navigation("InstallmentPlans");
+
                     b.Navigation("Payments");
 
                     b.Navigation("Statements");
@@ -733,16 +1246,18 @@ namespace FinancialSuite.Infrastructure.Migrations
                     b.Navigation("DropDownDetails");
                 });
 
-            modelBuilder.Entity("FinancialSuite.Domain.Entities.DropDownDetail", b =>
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.Loan", b =>
                 {
-                    b.Navigation("MediaLibraryCategory");
+                    b.Navigation("AdvanceAdjustments");
 
-                    b.Navigation("MediaLibraryStatus");
+                    b.Navigation("AdvanceDeductions");
+
+                    b.Navigation("Payments");
                 });
 
-            modelBuilder.Entity("FinancialSuite.Domain.Entities.User", b =>
+            modelBuilder.Entity("FinancialSuite.Domain.Entities.ScheduledPayment", b =>
                 {
-                    b.Navigation("OwnedProjects");
+                    b.Navigation("Transactions");
                 });
 #pragma warning restore 612, 618
         }

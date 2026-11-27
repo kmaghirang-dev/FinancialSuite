@@ -17,6 +17,11 @@ namespace FinancialSuite.Application.CreditCard.Dtos
 
         // Calculated from the card's statements and payments.
         public decimal CurrentOutstanding { get; set; }
+        // Installment principal not yet charged to the SOA; CurrentOutstanding + InstallmentBalance = TotalDebt.
+        public decimal InstallmentBalance { get; set; }
+        public decimal TotalDebt { get; set; }
+        public decimal RemainingInstallmentObligation { get; set; }
+        public int ActiveInstallmentPlanCount { get; set; }
         public decimal? AvailableCredit { get; set; }
         public decimal LatestStatementBalance { get; set; }
         public DateOnly? LatestStatementDate { get; set; }
@@ -39,6 +44,10 @@ namespace FinancialSuite.Application.CreditCard.Dtos
             var ledger = CreditCardDebtCalculator.Calculate(card);
             DisplayName = CreditCardOverviewCalculator.DisplayName(card);
             CurrentOutstanding = ledger.CurrentOutstanding;
+            InstallmentBalance = ledger.InstallmentBalance;
+            TotalDebt = ledger.CurrentTotalDebt;
+            RemainingInstallmentObligation = ledger.RemainingInstallmentObligation;
+            ActiveInstallmentPlanCount = ledger.InstallmentPlans.Count(x => x.Status == InstallmentPlanStatus.Active);
             AvailableCredit = card.CreditLimit - ledger.CurrentOutstanding;
             LatestStatementBalance = ledger.LatestStatementBalance;
             LatestStatementDate = ledger.Periods.LastOrDefault()?.StatementDate;

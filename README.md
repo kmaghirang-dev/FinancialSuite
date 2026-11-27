@@ -56,14 +56,13 @@ Request flow: `Controller → IMediator → Handler (+ FluentValidation, AutoMap
 - Detail endpoints (`SuperAdmin`): `api/dropdown/category/{id}/details` — GET all for category, GET `paginated`, GET `{detailId}`, POST, PATCH `{detailId}`, PATCH `toggle/{detailId}`, DELETE `{detailId}`, DELETE all for category.
 - Lookup endpoint (any signed-in user): `GET api/dropdown/details/{categoryValue}` — what UI selects call.
 - Category names used in code live in `Domain/Constants/DropDownCategoryValues.cs`; seed values in `Seeders/DropDownDetailsSeeder`.
-- Other entities reference lookups by FK to `DropDownDetail` — see `MediaLibrary.CategoryId` / `StatusId` and their configuration in `MyApplicationDbContext.OnModelCreating`, plus category filtering in `GetAllPaginatedMediaLibraryQuery.CategoryId`.
+- Other entities can reference lookups by FK to `DropDownDetail` (configure the relationship in `MyApplicationDbContext.OnModelCreating`).
 
 ### Authorization samples (kept intentionally)
 
 - **Roles**: `UserRoles` (`User`, `Admin`, `SuperAdmin`), seeded by `RolesSeeder`; used as `[Authorize(Roles = ...)]`.
 - **Custom claims**: `FinancialSuiteClaimsPrincipalFactory` adds `Nationality` and `DateOfBirth` claims (`AppClaimTypes`).
 - **Policy + requirement**: `PolicyNames.AtLeast20` → `MinimumAgeRequirement` + `MinimumAgeRequirementHandler`; a claim-based policy (`HasNationality`) is shown commented out in `AddInfrastructure`.
-- **Resource-based**: `IProjectAuthorizationService` / `ProjectAuthorizationService` — owner can update/delete, `SuperAdmin` can delete, anyone can read/create. Used by the `Projects` handlers, which throw `ForbidException` on failure.
 - **Identity endpoints**: `MapIdentityApi<User>()` under `api/identity` (register, login, refresh, ...).
 
 ### Sample features
@@ -72,8 +71,6 @@ Request flow: `Controller → IMediator → Handler (+ FluentValidation, AutoMap
 | --- | --- | --- |
 | `DropDownCategory`, `DropDownDetails` | Core lookup infrastructure | No — keep |
 | `Users` + `IdentityController` | Identity user/role management | No — keep |
-| `Projects` | CRUD + paging + resource-based authorization + owner FK to `User` | Yes, once you have your own example; also remove `ProjectsSeeder`, `IProjectAuthorizationService` usage, tests |
-| `MediaLibrary` | CRUD + entity with two dropdown FKs + filtering by category | Yes; also remove `MediaType`/`MediaStatus` seeds and constants, `DropDownDetail.MediaLibrary*` navigations, tests |
 | `ErrorTestController` | Throws to exercise `ErrorHandlingMiddleware` | Yes (keep its test only if you keep it) |
 
 When removing a sample, delete its Domain entity/repository interface, Infrastructure repository + DI registration + `DbSet`/model config, Application feature folder, controller, and tests, then add a migration.

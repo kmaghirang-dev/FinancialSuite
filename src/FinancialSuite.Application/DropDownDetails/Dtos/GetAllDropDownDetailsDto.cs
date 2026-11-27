@@ -12,6 +12,9 @@ namespace FinancialSuite.Application.DropDownDetails.Dtos
         public Guid DropDownCategoryId { get; set; }
         public string Code { get; set; } = string.Empty;
         public string DisplayValue { get; set; } = string.Empty;
+        public bool SupportsAutoDeduction { get; set; }
+        public bool ForMoneyIn { get; set; }
+        public bool ForMoneyOut { get; set; }
         public string CreatedBy { get; set; } = string.Empty;
         public string DateCreated { get; set; } = string.Empty;
         public string UpdatedBy { get; set; } = string.Empty;

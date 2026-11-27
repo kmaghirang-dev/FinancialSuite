@@ -10,6 +10,10 @@ namespace FinancialSuite.Domain.Entities
         public Guid CreditCardId { get; set; }
         public DateOnly PaymentDate { get; set; }
         public decimal Amount { get; set; }
+        // The SOA this payment settles, as picked by the user. For display only: the payment still counts toward the
+        // period it was posted in (by PaymentDate), so balances and debt movement never depend on it. Null = not picked;
+        // the latest statement before PaymentDate is assumed.
+        public Guid? PaysStatementId { get; set; }
         [MaxLength(100)]
         public string PaymentReference { get; set; } = string.Empty;
         [MaxLength(1000)]
@@ -21,5 +25,6 @@ namespace FinancialSuite.Domain.Entities
         public string UpdatedBy { get; set; } = string.Empty;
         public DateTime DateUpdated { get; set; }
         public CreditCard? CreditCard { get; set; }
+        public CreditCardStatement? PaysStatement { get; set; }
     }
 }

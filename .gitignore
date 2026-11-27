@@ -166,3 +166,5 @@ $RECYCLE.BIN/
 
 # Application logs
 [Ll]ogs/
+/.claude
+/deploy

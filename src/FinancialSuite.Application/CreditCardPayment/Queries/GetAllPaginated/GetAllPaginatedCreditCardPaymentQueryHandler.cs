@@ -31,10 +31,21 @@ namespace FinancialSuite.Application.CreditCardPayment.Queries.GetAllPaginated
                 var dto = mapper.Map<CreditCardPaymentDto>(payment);
                 if (cards.TryGetValue(payment.CreditCardId, out var card))
                 {
-                    var statement = CreditCardDebtCalculator.FindStatementFor(payment.PaymentDate, card.InitialBalanceDate, card.Statements.Select(CreditCardDebtCalculator.ToLedger));
+                    var statements = card.Statements.Select(CreditCardDebtCalculator.ToLedger).ToList();
+                    var statement = CreditCardDebtCalculator.FindStatementFor(payment.PaymentDate, card.InitialBalanceDate, statements);
                     dto.StatementId = statement?.StatementId;
                     dto.StatementPeriodEndDate = statement?.PeriodEndDate;
                     dto.IsBeforeInitialBalance = payment.PaymentDate <= card.InitialBalanceDate;
+
+                    if (!dto.IsBeforeInitialBalance)
+                    {
+                        var bill = CreditCardDebtCalculator.FindBillPaidBy(CreditCardDebtCalculator.ToLedger(payment), card.InitialBalanceDate, statements);
+                        dto.PaysForPeriodStartDate = bill.Statement?.PeriodStartDate;
+                        dto.PaysForPeriodEndDate = bill.Statement?.PeriodEndDate;
+                        dto.PaysForStatementBalance = bill.Statement?.ClosingBalance;
+                        dto.PaysInitialBalance = bill.PaysInitialBalance;
+                        dto.IsPaysForPicked = bill.IsPicked;
+                    }
                 }
                 return dto;
             }).ToList();

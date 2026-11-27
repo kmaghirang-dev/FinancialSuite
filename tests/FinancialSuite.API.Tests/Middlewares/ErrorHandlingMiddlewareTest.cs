@@ -46,7 +46,7 @@ public class ErrorHandlingMiddlewareTest
         var errorLogRepositoryMock = new Mock<IErrorLogRepository>();
         var middleware = new ErrorHandlingMiddleware(loggerMock.Object, errorLogRepositoryMock.Object);
 
-        var exception = new NotFoundException(nameof(Project), "1");
+        var exception = new NotFoundException("Resource", "1");
 
         // Act
         await middleware.InvokeAsync(context, _ => throw exception);

@@ -37,9 +37,15 @@ namespace FinancialSuite.Application.CreditCardStatement.Queries.GetPreview
 
             var statements = others
                 .Select(CreditCardDebtCalculator.ToLedger)
-                .Append(new LedgerStatement(candidateId, request.PeriodEndDate, start, request.PeriodEndDate, request.ClosingBalance ?? 0));
+                .Append(new LedgerStatement(candidateId, request.PeriodEndDate, start, request.PeriodEndDate, request.ClosingBalance ?? 0, "",
+                    new StatementBreakdown(request.Purchases, request.InterestCharges, request.Fees, request.RefundsAndCredits, request.OtherAdjustments)));
 
-            var ledger = CreditCardDebtCalculator.Calculate(card.InitialBalance, card.InitialBalanceDate, statements, card.Payments.Select(CreditCardDebtCalculator.ToLedger));
+            var ledger = CreditCardDebtCalculator.Calculate(
+                card.InitialBalance,
+                card.InitialBalanceDate,
+                statements,
+                card.Payments.Select(CreditCardDebtCalculator.ToLedger),
+                card.InstallmentPlans.Select(CreditCardInstallmentCalculator.ToLedger));
             var index = ledger.Periods.ToList().FindIndex(x => x.StatementId == candidateId);
             var period = ledger.Periods[index];
             var hasBalance = request.ClosingBalance != null;
@@ -55,7 +61,14 @@ namespace FinancialSuite.Application.CreditCardStatement.Queries.GetPreview
                 NewBalance = request.ClosingBalance,
                 EstimatedNetActivity = hasBalance ? period.EstimatedNetActivity : null,
                 NetDebtMovement = hasBalance ? period.NetDebtMovement : null,
+                InstallmentConversions = period.InstallmentConversions,
+                InstallmentConversionCount = period.InstallmentConversionCount,
+                InstallmentPrincipalBilled = period.InstallmentPrincipalBilled,
+                InstallmentInterestBilled = period.InstallmentInterestBilled,
+                InstallmentFeesBilled = period.InstallmentFeesBilled,
+                AdjustedDebtMovement = hasBalance ? period.AdjustedDebtMovement : null,
                 DebtStatus = hasBalance ? period.DebtStatus : null,
+                ReconciliationDifference = hasBalance ? period.ReconciliationDifference : null,
                 LaterStatementCount = ledger.Periods.Count - index - 1,
                 Problem = problem
             };

@@ -5,7 +5,6 @@ using FinancialSuite.Application.Extensions;
 using FinancialSuite.Domain.Entities;
 using FinancialSuite.Infrastructure.Extensions;
 using FinancialSuite.Infrastructure.Seeders.DropDownDetailsSeeder;
-using FinancialSuite.Infrastructure.Seeders.ProjectsSeeder;
 using FinancialSuite.Infrastructure.Seeders.RolesSeeder;
 using FinancialSuite.Infrastructure.Seeders.UsersSeeder;
 using Serilog;
@@ -17,8 +16,6 @@ var builder = WebApplication.CreateBuilder(args);
 // Add services to the container.
 
 builder.AddPresentation();
-
-
 
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration);
@@ -35,9 +32,6 @@ using (var scope = app.Services.CreateScope())
 
     var usersSeeder = scope.ServiceProvider.GetRequiredService<IUsersSeeder>();
     await usersSeeder.Seed();
-
-    var projectsSeeder = scope.ServiceProvider.GetRequiredService<IProjectsSeeder>();
-    await projectsSeeder.Seed();
 }
 
 app.UseMiddleware<ErrorHandlingMiddleware>();

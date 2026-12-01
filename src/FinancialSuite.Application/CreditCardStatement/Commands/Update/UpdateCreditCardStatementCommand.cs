@@ -8,7 +8,6 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands.Update
         // A statement stays on its card; this must match the stored card.
         public Guid CreditCardId { get; set; }
         public DateOnly StatementDate { get; set; }
-        public DateOnly PeriodStartDate { get; set; }
         public DateOnly PeriodEndDate { get; set; }
         public decimal ClosingBalance { get; set; }
         // Optional SOA breakdown; blank = not entered. Installment conversions and charges come from the installment plans.

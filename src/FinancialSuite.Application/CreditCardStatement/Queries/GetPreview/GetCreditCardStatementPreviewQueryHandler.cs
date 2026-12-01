@@ -23,12 +23,13 @@ namespace FinancialSuite.Application.CreditCardStatement.Queries.GetPreview
         {
             var candidateId = request.CreditCardStatementId ?? Guid.Empty;
             var others = card.Statements.Where(x => x.CreditCardStatementId != candidateId).ToList();
-            var start = request.PeriodStartDate ?? request.PeriodEndDate;
+            var statementDate = request.StatementDate ?? request.PeriodEndDate;
+            var start = CreditCardStatementRules.PeriodStartFor(card, request.PeriodEndDate, candidateId);
 
             string? problem = null;
             try
             {
-                CreditCardStatementRules.EnsureFits(card, start, request.PeriodEndDate, candidateId);
+                CreditCardStatementRules.EnsureFits(card, statementDate, request.PeriodEndDate, candidateId);
             }
             catch (ConflictException conflict)
             {
@@ -37,7 +38,7 @@ namespace FinancialSuite.Application.CreditCardStatement.Queries.GetPreview
 
             var statements = others
                 .Select(CreditCardDebtCalculator.ToLedger)
-                .Append(new LedgerStatement(candidateId, request.PeriodEndDate, start, request.PeriodEndDate, request.ClosingBalance ?? 0, "",
+                .Append(new LedgerStatement(candidateId, statementDate, start, request.PeriodEndDate, request.ClosingBalance ?? 0, "",
                     new StatementBreakdown(request.Purchases, request.InterestCharges, request.Fees, request.RefundsAndCredits, request.OtherAdjustments)));
 
             var ledger = CreditCardDebtCalculator.Calculate(
@@ -45,13 +46,16 @@ namespace FinancialSuite.Application.CreditCardStatement.Queries.GetPreview
                 card.InitialBalanceDate,
                 statements,
                 card.Payments.Select(CreditCardDebtCalculator.ToLedger),
-                card.InstallmentPlans.Select(CreditCardInstallmentCalculator.ToLedger));
+                card.InstallmentPlans.Select(CreditCardInstallmentCalculator.ToLedger),
+                paymentDueDay: card.PaymentDueDay);
             var index = ledger.Periods.ToList().FindIndex(x => x.StatementId == candidateId);
             var period = ledger.Periods[index];
             var hasBalance = request.ClosingBalance != null;
 
             return new CreditCardStatementPreviewDto
             {
+                PeriodStartDate = period.PeriodStartDate,
+                DueDate = period.DueDate,
                 PreviousBalance = period.OpeningBalance,
                 PreviousCutoffDate = period.PreviousCutoffDate,
                 OpensFromInitialBalance = period.OpensFromInitialBalance,

@@ -32,7 +32,7 @@ namespace FinancialSuite.Application.CreditCard.Commands.Update
             data.UpdatedBy = currentUser.UserName;
 
             // A new initial balance changes the first statement's opening balance.
-            CreditCardDebtCalculator.SyncOpeningBalances(data.InitialBalance, data.Statements);
+            CreditCardDebtCalculator.SyncPeriods(data.InitialBalance, data.InitialBalanceDate, data.Statements);
 
             await repository.SaveChanges();
         }

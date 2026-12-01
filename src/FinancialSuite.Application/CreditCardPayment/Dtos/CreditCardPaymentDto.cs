@@ -13,6 +13,8 @@ namespace FinancialSuite.Application.CreditCardPayment.Dtos
         // The statement period the payment counts toward. Both null = the open period, pending the next statement.
         public Guid? StatementId { get; set; }
         public DateOnly? StatementPeriodEndDate { get; set; }
+        // Names that SOA's month.
+        public DateOnly? StatementDate { get; set; }
         // On or before the card's initial balance date: already part of that balance, so not counted.
         public bool IsBeforeInitialBalance { get; set; }
 
@@ -20,6 +22,7 @@ namespace FinancialSuite.Application.CreditCardPayment.Dtos
         public Guid? PaysStatementId { get; set; }
         // The bill it settles as displayed: the picked SOA, else the latest SOA cut off before the payment, else the
         // initial balance. Display only.
+        public DateOnly? PaysForStatementDate { get; set; }
         public DateOnly? PaysForPeriodStartDate { get; set; }
         public DateOnly? PaysForPeriodEndDate { get; set; }
         public decimal? PaysForStatementBalance { get; set; }

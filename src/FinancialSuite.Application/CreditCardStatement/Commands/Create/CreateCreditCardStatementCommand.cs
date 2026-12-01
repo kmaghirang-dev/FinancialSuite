@@ -2,12 +2,12 @@ using MediatR;
 
 namespace FinancialSuite.Application.CreditCardStatement.Commands.Create
 {
-    // The opening balance is not sent: it is always the previous statement's closing balance.
+    // The opening balance and period start are not sent: they always follow the previous statement (its closing
+    // balance, and the day after its cutoff).
     public class CreateCreditCardStatementCommand : IRequest<Guid>, ICreditCardStatementFields
     {
         public Guid CreditCardId { get; set; }
         public DateOnly StatementDate { get; set; }
-        public DateOnly PeriodStartDate { get; set; }
         public DateOnly PeriodEndDate { get; set; }
         public decimal ClosingBalance { get; set; }
         // Optional SOA breakdown; blank = not entered. Installment conversions and charges come from the installment plans.

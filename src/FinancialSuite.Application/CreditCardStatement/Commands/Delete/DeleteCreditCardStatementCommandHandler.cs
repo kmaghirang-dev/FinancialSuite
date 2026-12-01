@@ -21,7 +21,7 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands.Delete
                        throw new NotFoundException(nameof(Domain.Entities.CreditCard), data.CreditCardId.ToString());
 
             // The statement after it now opens from the statement before it; both changes are saved together.
-            CreditCardDebtCalculator.SyncOpeningBalances(card.InitialBalance, card.Statements.Where(x => x.CreditCardStatementId != id));
+            CreditCardDebtCalculator.SyncPeriods(card.InitialBalance, card.InitialBalanceDate, card.Statements.Where(x => x.CreditCardStatementId != id));
 
             // Payments tagged as paying this statement go back to the default (the latest statement before them).
             foreach (var payment in card.Payments.Where(x => x.PaysStatementId == id))

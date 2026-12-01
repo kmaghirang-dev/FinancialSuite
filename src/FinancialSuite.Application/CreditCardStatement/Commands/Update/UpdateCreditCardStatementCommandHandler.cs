@@ -29,14 +29,14 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands.Update
             var card = await cardRepository.GetWithHistoryAsync(data.CreditCardId) ??
                        throw new NotFoundException(nameof(Domain.Entities.CreditCard), data.CreditCardId.ToString());
 
-            CreditCardStatementRules.EnsureFits(card, request.PeriodStartDate, request.PeriodEndDate, id);
+            CreditCardStatementRules.EnsureFits(card, request.StatementDate, request.PeriodEndDate, id);
 
             mapper.Map(request, data);
             data.UpdatedBy = currentUser.UserName;
 
             // A changed balance or cutoff changes the opening balance of every later statement; payments are
             // re-attributed to periods when the overview is calculated.
-            CreditCardDebtCalculator.SyncOpeningBalances(card.InitialBalance, card.Statements);
+            CreditCardDebtCalculator.SyncPeriods(card.InitialBalance, card.InitialBalanceDate, card.Statements);
 
             await repository.SaveChanges();
         }

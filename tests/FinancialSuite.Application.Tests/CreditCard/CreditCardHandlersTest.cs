@@ -141,20 +141,18 @@ public class CreditCardHandlersTest
     }
 
     [Fact]
-    public void StatementValidator_RejectsReversedPeriodAndStatementDateBeforeCutoff()
+    public void StatementValidator_RejectsStatementDateBeforeCutoff()
     {
         // Act
         var result = new CreateCreditCardStatementCommandValidator().Validate(new CreateCreditCardStatementCommand
         {
             CreditCardId = Guid.NewGuid(),
-            PeriodStartDate = new DateOnly(2026, 10, 31),
             PeriodEndDate = new DateOnly(2026, 10, 1),
             StatementDate = new DateOnly(2026, 9, 30),
             ClosingBalance = 1m
         });
 
         // Assert
-        result.Errors.Should().Contain(e => e.ErrorMessage == "The period end date must be on or after the period start date.");
-        result.Errors.Should().Contain(e => e.ErrorMessage == "The statement date must be on or after the period end date.");
+        result.Errors.Should().Contain(e => e.ErrorMessage == "The statement date must be on or after the cutoff date.");
     }
 }

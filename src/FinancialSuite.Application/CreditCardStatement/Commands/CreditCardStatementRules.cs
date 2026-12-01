@@ -9,7 +9,6 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands
     {
         Guid CreditCardId { get; }
         DateOnly StatementDate { get; }
-        DateOnly PeriodStartDate { get; }
         DateOnly PeriodEndDate { get; }
         decimal ClosingBalance { get; }
         decimal? Purchases { get; }
@@ -26,16 +25,11 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands
         {
             RuleFor(x => x.CreditCardId).NotEmpty();
             RuleFor(x => x.StatementDate).NotEmpty();
-            RuleFor(x => x.PeriodStartDate).NotEmpty();
             RuleFor(x => x.PeriodEndDate).NotEmpty();
-
-            RuleFor(x => x.PeriodEndDate)
-                .Must((statement, end) => end >= statement.PeriodStartDate)
-                .WithMessage("The period end date must be on or after the period start date.");
 
             RuleFor(x => x.StatementDate)
                 .Must((statement, date) => date >= statement.PeriodEndDate)
-                .WithMessage("The statement date must be on or after the period end date.")
+                .WithMessage("The statement date must be on or after the cutoff date.")
                 .Must(date => date <= DateOnly.FromDateTime(DateTime.Today))
                 .WithMessage("The statement date cannot be in the future.");
 
@@ -57,18 +51,30 @@ namespace FinancialSuite.Application.CreditCardStatement.Commands
     public static class CreditCardStatementRules
     {
         // Rules that need the card's other statements. excludeStatementId is the statement being edited.
-        public static void EnsureFits(Domain.Entities.CreditCard card, DateOnly periodStartDate, DateOnly periodEndDate, Guid? excludeStatementId)
+        // One SOA per month: the period is named after the month the SOA was issued (StatementDate), and it always
+        // starts the day after the previous SOA's cutoff, so periods can't overlap or leave gaps.
+        public static void EnsureFits(Domain.Entities.CreditCard card, DateOnly statementDate, DateOnly periodEndDate, Guid? excludeStatementId)
         {
             if (periodEndDate <= card.InitialBalanceDate)
-                throw new ConflictException($"The statement period must end after the card's initial balance date ({card.InitialBalanceDate:MMM d, yyyy}).");
+                throw new ConflictException($"The SOA cutoff must be after the card's starting balance date ({card.InitialBalanceDate:MMM d, yyyy}).");
 
-            var overlapping = card.Statements
-                .Where(x => x.CreditCardStatementId != excludeStatementId)
-                .OrderBy(x => x.PeriodEndDate)
-                .FirstOrDefault(x => periodStartDate <= x.PeriodEndDate && x.PeriodStartDate <= periodEndDate);
+            var others = card.Statements.Where(x => x.CreditCardStatementId != excludeStatementId).ToList();
 
-            if (overlapping != null)
-                throw new ConflictException($"This period overlaps the statement for {overlapping.PeriodStartDate:MMM d, yyyy} – {overlapping.PeriodEndDate:MMM d, yyyy}.");
+            var sameCutoff = others.FirstOrDefault(x => x.PeriodEndDate == periodEndDate);
+            if (sameCutoff != null)
+                throw new ConflictException($"The {sameCutoff.StatementDate:MMMM yyyy} SOA already has the cutoff {periodEndDate:MMM d, yyyy}.");
+
+            var sameMonth = others.FirstOrDefault(x => x.StatementDate.Year == statementDate.Year && x.StatementDate.Month == statementDate.Month);
+            if (sameMonth != null)
+                throw new ConflictException($"There is already an SOA for {statementDate:MMMM yyyy} (cutoff {sameMonth.PeriodEndDate:MMM d, yyyy}). Edit that one instead.");
         }
+
+        // The day after the previous statement's cutoff (or the card's starting balance date).
+        public static DateOnly PeriodStartFor(Domain.Entities.CreditCard card, DateOnly periodEndDate, Guid? excludeStatementId)
+            => (card.Statements
+                    .Where(x => x.CreditCardStatementId != excludeStatementId && x.PeriodEndDate < periodEndDate)
+                    .Select(x => (DateOnly?)x.PeriodEndDate)
+                    .Max() ?? card.InitialBalanceDate)
+                .AddDays(1);
     }
 }

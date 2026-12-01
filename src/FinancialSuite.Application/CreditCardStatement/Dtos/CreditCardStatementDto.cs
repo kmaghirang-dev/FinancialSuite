@@ -26,6 +26,9 @@ namespace FinancialSuite.Application.CreditCardStatement.Dtos
     // What saving a statement would produce, shown before it is saved.
     public class CreditCardStatementPreviewDto
     {
+        // Derived: the day after the previous cutoff.
+        public DateOnly PeriodStartDate { get; set; }
+        public DateOnly? DueDate { get; set; }
         public decimal PreviousBalance { get; set; }
         public DateOnly PreviousCutoffDate { get; set; }
         // True when the previous balance is the card's initial balance rather than a statement.

@@ -35,11 +35,13 @@ namespace FinancialSuite.Application.CreditCardPayment.Queries.GetAllPaginated
                     var statement = CreditCardDebtCalculator.FindStatementFor(payment.PaymentDate, card.InitialBalanceDate, statements);
                     dto.StatementId = statement?.StatementId;
                     dto.StatementPeriodEndDate = statement?.PeriodEndDate;
+                    dto.StatementDate = statement?.StatementDate;
                     dto.IsBeforeInitialBalance = payment.PaymentDate <= card.InitialBalanceDate;
 
                     if (!dto.IsBeforeInitialBalance)
                     {
                         var bill = CreditCardDebtCalculator.FindBillPaidBy(CreditCardDebtCalculator.ToLedger(payment), card.InitialBalanceDate, statements);
+                        dto.PaysForStatementDate = bill.Statement?.StatementDate;
                         dto.PaysForPeriodStartDate = bill.Statement?.PeriodStartDate;
                         dto.PaysForPeriodEndDate = bill.Statement?.PeriodEndDate;
                         dto.PaysForStatementBalance = bill.Statement?.ClosingBalance;

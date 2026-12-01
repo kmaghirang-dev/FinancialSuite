@@ -104,11 +104,11 @@ public class CreditCardControllerTest : IClassFixture<WebApplicationFactory<Prog
     }
 
     [Fact]
-    public async Task CreateStatement_WithPeriodEndBeforeStart_Returns400BadRequest()
+    public async Task CreateStatement_WithStatementDateBeforeCutoff_Returns400BadRequest()
     {
         // Arrange
         var client = _factory.CreateClient();
-        var command = new CreateCreditCardStatementCommand { CreditCardId = _card.CreditCardId, StatementDate = new DateOnly(2026, 11, 30), PeriodStartDate = new DateOnly(2026, 11, 30), PeriodEndDate = new DateOnly(2026, 11, 1), ClosingBalance = 1m };
+        var command = new CreateCreditCardStatementCommand { CreditCardId = _card.CreditCardId, StatementDate = new DateOnly(2026, 11, 1), PeriodEndDate = new DateOnly(2026, 11, 30), ClosingBalance = 1m };
 
         // Act
         var result = await client.PostAsJsonAsync("api/credit-card-statements", command, TestContext.Current.CancellationToken);

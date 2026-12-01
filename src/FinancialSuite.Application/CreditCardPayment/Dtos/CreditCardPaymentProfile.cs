@@ -13,6 +13,8 @@ namespace FinancialSuite.Application.CreditCardPayment.Dtos
                 .ForMember(dest => dest.CreditCardName, opt => opt.MapFrom(src => src.CreditCard == null ? string.Empty : CreditCardOverviewCalculator.DisplayName(src.CreditCard)))
                 .ForMember(dest => dest.StatementId, opt => opt.Ignore())
                 .ForMember(dest => dest.StatementPeriodEndDate, opt => opt.Ignore())
+                .ForMember(dest => dest.StatementDate, opt => opt.Ignore())
+                .ForMember(dest => dest.PaysForStatementDate, opt => opt.Ignore())
                 .ForMember(dest => dest.PaysForPeriodStartDate, opt => opt.Ignore())
                 .ForMember(dest => dest.PaysForPeriodEndDate, opt => opt.Ignore())
                 .ForMember(dest => dest.PaysForStatementBalance, opt => opt.Ignore())

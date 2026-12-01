@@ -92,8 +92,13 @@ namespace FinancialSuite.Application.CreditCard.Calculations
         // Installment conversions taken from this statement's balance (converted after its cutoff, before the next
         // statement's): that part of the bill moved to installments instead of being paid.
         public decimal ConvertedFromStatement { get; init; }
-        // Closing balance - paid - converted, not below zero.
+        // From the card's payment due day; null when it isn't set.
+        public DateOnly? DueDate { get; init; }
+        // Closing balance - paid - converted, not below zero, on the latest statement only. On an older statement the
+        // unpaid part is already inside the next statement's balance, so it is CarriedToNextStatement instead and is
+        // never counted twice as "left to pay".
         public decimal AmountLeftToPay { get; init; }
+        public decimal CarriedToNextStatement { get; init; }
         public bool IsFullyPaid { get; init; }
 
         // The latest statement is the baseline of the open period that follows it.
@@ -159,7 +164,8 @@ namespace FinancialSuite.Application.CreditCard.Calculations
             IEnumerable<LedgerStatement> statements,
             IEnumerable<LedgerPayment> payments,
             IEnumerable<LedgerInstallmentPlan>? installmentPlans = null,
-            DateOnly? today = null)
+            DateOnly? today = null,
+            int? paymentDueDay = null)
         {
             var asOf = today ?? DateOnly.FromDateTime(DateTime.Today);
             var orderedStatements = statements.OrderBy(x => x.PeriodEndDate).ToList();
@@ -212,12 +218,14 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                 var paidToward = paidBills.Where(x => x.Bill.Statement?.StatementId == statement.StatementId).ToList();
                 var paidAmount = paidToward.Sum(x => x.Payment.Amount);
                 var convertedFrom = convertedBills.Where(x => x.Bill.Statement?.StatementId == statement.StatementId).Sum(x => x.Plan.ConvertedAmount);
+                var unsettled = Math.Max(statement.ClosingBalance - paidAmount - convertedFrom, 0m);
+                var isLatest = i == orderedStatements.Count - 1;
 
                 periods.Add(new StatementPeriod
                 {
                     StatementId = statement.StatementId,
                     StatementDate = statement.StatementDate,
-                    PeriodStartDate = statement.PeriodStartDate,
+                    PeriodStartDate = cutoff.AddDays(1),
                     PeriodEndDate = statement.PeriodEndDate,
                     PreviousCutoffDate = cutoff,
                     OpensFromInitialBalance = i == 0,
@@ -247,9 +255,11 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                     PaidTowardStatement = paidAmount,
                     PaidTowardStatementCount = paidToward.Count,
                     ConvertedFromStatement = convertedFrom,
-                    AmountLeftToPay = Math.Max(statement.ClosingBalance - paidAmount - convertedFrom, 0m),
+                    DueDate = DueDate(statement.StatementDate, paymentDueDay),
+                    AmountLeftToPay = isLatest ? unsettled : 0m,
+                    CarriedToNextStatement = isLatest ? 0m : unsettled,
                     IsFullyPaid = paidAmount + convertedFrom >= statement.ClosingBalance,
-                    IsLatest = i == orderedStatements.Count - 1,
+                    IsLatest = isLatest,
                     Notes = statement.Notes
                 });
 
@@ -297,7 +307,8 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                 card.Statements.Select(ToLedger),
                 card.Payments.Select(ToLedger),
                 card.InstallmentPlans.Select(CreditCardInstallmentCalculator.ToLedger),
-                today);
+                today,
+                card.PaymentDueDay);
 
         // Next statement closing - previous statement closing + payments made between the two statements, with
         // installment conversions added back and installment principal billed taken out (both only move debt).
@@ -329,13 +340,15 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                 : new PaidBill(null, payment.PaymentDate > initialBalanceDate, false);
         }
 
-        // Keeps each stored OpeningBalance equal to the previous statement's closing balance (the initial balance for the
-        // first). Call after any statement is added, changed or removed, or the card's initial balance changes.
-        // Returns true when a value changed.
-        public static bool SyncOpeningBalances(decimal initialBalance, IEnumerable<Domain.Entities.CreditCardStatement> statements)
+        // Keeps the stored derived fields of every statement in step with the one before it: OpeningBalance is the
+        // previous closing balance (the initial balance for the first) and PeriodStartDate the day after the previous
+        // cutoff (after the initial balance date for the first). Call after any statement is added, changed or removed,
+        // or the card's initial balance or its date changes. Returns true when a value changed.
+        public static bool SyncPeriods(decimal initialBalance, DateOnly initialBalanceDate, IEnumerable<Domain.Entities.CreditCardStatement> statements)
         {
             var changed = false;
             var balance = initialBalance;
+            var cutoff = initialBalanceDate;
             foreach (var statement in statements.OrderBy(x => x.PeriodEndDate))
             {
                 if (statement.OpeningBalance != balance)
@@ -343,9 +356,27 @@ namespace FinancialSuite.Application.CreditCard.Calculations
                     statement.OpeningBalance = balance;
                     changed = true;
                 }
+                if (statement.PeriodStartDate != cutoff.AddDays(1))
+                {
+                    statement.PeriodStartDate = cutoff.AddDays(1);
+                    changed = true;
+                }
                 balance = statement.ClosingBalance;
+                cutoff = statement.PeriodEndDate;
             }
             return changed;
+        }
+
+        // The first day after the statement date that falls on the card's due day (clamped to short months).
+        // Null when the card has no due day set.
+        public static DateOnly? DueDate(DateOnly statementDate, int? paymentDueDay)
+        {
+            if (paymentDueDay is not { } day) return null;
+            static DateOnly On(int year, int month, int day) => new(year, month, Math.Min(day, DateTime.DaysInMonth(year, month)));
+            var thisMonth = On(statementDate.Year, statementDate.Month, day);
+            if (thisMonth > statementDate) return thisMonth;
+            var next = statementDate.AddMonths(1);
+            return On(next.Year, next.Month, day);
         }
 
         public static decimal? Percent(decimal part, decimal whole)

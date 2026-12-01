@@ -68,7 +68,6 @@ public class CreditCardStatementHandlersTest
         {
             CreditCardId = card.CreditCardId,
             StatementDate = new DateOnly(2026, 12, 31),
-            PeriodStartDate = new DateOnly(2026, 12, 1),
             PeriodEndDate = new DateOnly(2026, 12, 31),
             ClosingBalance = 88_000m,
             Notes = " December "
@@ -80,6 +79,7 @@ public class CreditCardStatementHandlersTest
         // Assert
         var created = card.Statements.Single(x => x.PeriodEndDate == command.PeriodEndDate);
         created.OpeningBalance.Should().Be(95_000m);
+        created.PeriodStartDate.Should().Be(new DateOnly(2026, 12, 1));
         created.ClosingBalance.Should().Be(88_000m);
         created.Notes.Should().Be("December");
         created.CreatedBy.Should().Be("user@example.com");
@@ -100,36 +100,36 @@ public class CreditCardStatementHandlersTest
         {
             CreditCardId = card.CreditCardId,
             StatementDate = october.PeriodEndDate,
-            PeriodStartDate = october.PeriodStartDate,
             PeriodEndDate = october.PeriodEndDate,
             ClosingBalance = 105_000m
         }, CancellationToken.None);
 
         // Assert
         card.Statements.OrderBy(x => x.PeriodEndDate).Select(x => x.OpeningBalance).Should().Equal(100_000m, 105_000m);
+        card.Statements.OrderBy(x => x.PeriodEndDate).Select(x => x.PeriodStartDate).Should().Equal(new DateOnly(2026, 10, 1), new DateOnly(2026, 11, 1));
     }
 
     [Theory]
-    [InlineData(2026, 11, 15, 2026, 12, 15)] // starts inside November
-    [InlineData(2026, 11, 1, 2026, 11, 30)]  // the same period again
-    public async Task Create_ForAnOverlappingPeriod_ShouldThrowConflictException(int startYear, int startMonth, int startDay, int endYear, int endMonth, int endDay)
+    [InlineData(2026, 11, 30, 2026, 12, 2, "The November 2026 SOA already has the cutoff Nov 30, 2026*")] // the same cutoff again
+    [InlineData(2026, 11, 25, 2026, 11, 28, "There is already an SOA for November 2026*")]               // a second SOA in November
+    public async Task Create_ForAnSoaThatIsAlreadyRecorded_ShouldThrowConflictException(int endYear, int endMonth, int endDay, int dateYear, int dateMonth, int dateDay, string message)
     {
         // Arrange
         var card = SetupCard();
         var end = new DateOnly(endYear, endMonth, endDay);
+        var statementDate = new DateOnly(dateYear, dateMonth, dateDay);
 
         // Act
         Func<Task> act = () => CreateHandler().Handle(new CreateCreditCardStatementCommand
         {
             CreditCardId = card.CreditCardId,
-            StatementDate = end,
-            PeriodStartDate = new DateOnly(startYear, startMonth, startDay),
+            StatementDate = statementDate,
             PeriodEndDate = end,
             ClosingBalance = 1m
         }, CancellationToken.None);
 
         // Assert
-        await act.Should().ThrowAsync<ConflictException>().WithMessage("This period overlaps the statement for Nov 1, 2026*");
+        await act.Should().ThrowAsync<ConflictException>().WithMessage(message);
         _cardRepositoryMock.Verify(repo => repo.SaveChanges(), Times.Never);
     }
 
@@ -144,13 +144,12 @@ public class CreditCardStatementHandlersTest
         {
             CreditCardId = card.CreditCardId,
             StatementDate = card.InitialBalanceDate,
-            PeriodStartDate = new DateOnly(2026, 9, 1),
             PeriodEndDate = card.InitialBalanceDate,
             ClosingBalance = 1m
         }, CancellationToken.None);
 
         // Assert
-        await act.Should().ThrowAsync<ConflictException>().WithMessage("The statement period must end after the card's initial balance date*");
+        await act.Should().ThrowAsync<ConflictException>().WithMessage("The SOA cutoff must be after the card's starting balance date*");
     }
 
     [Fact]
@@ -179,7 +178,6 @@ public class CreditCardStatementHandlersTest
             CreditCardStatementId = october.CreditCardStatementId,
             CreditCardId = card.CreditCardId,
             StatementDate = october.StatementDate,
-            PeriodStartDate = october.PeriodStartDate,
             PeriodEndDate = october.PeriodEndDate,
             ClosingBalance = 103_000m
         }, CancellationToken.None);
@@ -253,7 +251,6 @@ public class CreditCardStatementHandlersTest
         var preview = GetCreditCardStatementPreviewQueryHandler.Preview(card, new GetCreditCardStatementPreviewQuery
         {
             CreditCardId = card.CreditCardId,
-            PeriodStartDate = new DateOnly(2026, 12, 1),
             PeriodEndDate = new DateOnly(2026, 12, 31),
             ClosingBalance = 88_000m
         });
@@ -299,7 +296,6 @@ public class CreditCardStatementHandlersTest
         {
             CreditCardId = card.CreditCardId,
             CreditCardStatementId = october.CreditCardStatementId,
-            PeriodStartDate = october.PeriodStartDate,
             PeriodEndDate = october.PeriodEndDate,
             ClosingBalance = 103_000m
         });
@@ -313,7 +309,7 @@ public class CreditCardStatementHandlersTest
     }
 
     [Fact]
-    public void Preview_OverlappingPeriod_ReportsTheProblem()
+    public void Preview_SecondSoaInTheSameMonth_ReportsTheProblem()
     {
         // Arrange
         var card = SetupCard();
@@ -322,13 +318,13 @@ public class CreditCardStatementHandlersTest
         var preview = GetCreditCardStatementPreviewQueryHandler.Preview(card, new GetCreditCardStatementPreviewQuery
         {
             CreditCardId = card.CreditCardId,
-            PeriodStartDate = new DateOnly(2026, 11, 20),
-            PeriodEndDate = new DateOnly(2026, 12, 20),
+            StatementDate = new DateOnly(2026, 11, 28),
+            PeriodEndDate = new DateOnly(2026, 11, 28),
             ClosingBalance = 90_000m
         });
 
         // Assert
-        preview.Problem.Should().StartWith("This period overlaps");
+        preview.Problem.Should().StartWith("There is already an SOA for November 2026");
     }
 
     [Fact]
@@ -342,7 +338,6 @@ public class CreditCardStatementHandlersTest
         {
             CreditCardId = card.CreditCardId,
             StatementDate = new DateOnly(2026, 12, 31),
-            PeriodStartDate = new DateOnly(2026, 12, 1),
             PeriodEndDate = new DateOnly(2026, 12, 31),
             ClosingBalance = 98_000m,
             Purchases = 2_500m,
@@ -382,7 +377,6 @@ public class CreditCardStatementHandlersTest
         var preview = GetCreditCardStatementPreviewQueryHandler.Preview(card, new GetCreditCardStatementPreviewQuery
         {
             CreditCardId = card.CreditCardId,
-            PeriodStartDate = new DateOnly(2026, 12, 1),
             PeriodEndDate = new DateOnly(2026, 12, 31),
             ClosingBalance = 50_000m,
             Purchases = 5_000m

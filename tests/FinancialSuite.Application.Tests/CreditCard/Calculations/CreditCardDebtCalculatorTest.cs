@@ -266,20 +266,20 @@ public class CreditCardDebtCalculatorTest
     }
 
     [Fact]
-    public void SyncOpeningBalances_ChainsEachStatementToThePreviousClosingBalance()
+    public void SyncPeriods_ChainsEachStatementToThePreviousClosingBalanceAndCutoff()
     {
         // Arrange: stored openings are stale after October was corrected and the initial balance changed.
         var october = new Domain.Entities.CreditCardStatement { PeriodEndDate = OctoberCutoff, OpeningBalance = 100_000m, ClosingBalance = 103_000m };
         var november = new Domain.Entities.CreditCardStatement { PeriodEndDate = NovemberCutoff, OpeningBalance = 105_000m, ClosingBalance = 95_000m };
 
         // Act
-        var changed = CreditCardDebtCalculator.SyncOpeningBalances(99_000m, [november, october]);
+        var changed = CreditCardDebtCalculator.SyncPeriods(99_000m, SeptemberCutoff, [november, october]);
 
         // Assert
         changed.Should().BeTrue();
         october.OpeningBalance.Should().Be(99_000m);
         november.OpeningBalance.Should().Be(103_000m);
-        CreditCardDebtCalculator.SyncOpeningBalances(99_000m, [november, october]).Should().BeFalse();
+        CreditCardDebtCalculator.SyncPeriods(99_000m, SeptemberCutoff, [november, october]).Should().BeFalse();
     }
 
     [Fact]
@@ -549,7 +549,10 @@ public class CreditCardDebtCalculatorTest
         // Assert
         ledger.PaidTowardInitialBalance.Should().Be(50_000m);
         ledger.Periods[0].PaidTowardStatement.Should().Be(20_000m);
-        ledger.Periods[0].AmountLeftToPay.Should().Be(40_000m);
+        // October is not the latest SOA: its unpaid part is already in November's balance.
+        ledger.Periods[0].CarriedToNextStatement.Should().Be(40_000m);
+        ledger.Periods[0].AmountLeftToPay.Should().Be(0m);
+        ledger.Periods[1].AmountLeftToPay.Should().Be(45_000m);
         ledger.Periods[0].IsFullyPaid.Should().BeFalse();
         ledger.Periods[1].PaidTowardStatement.Should().Be(0m);
     }
@@ -629,4 +632,76 @@ public class CreditCardDebtCalculatorTest
         period.InstallmentBalance.Should().Be(0m);
         period.TotalDebt.Should().Be(105_000m);
     }
+
+    // The BDO sample history: SOAs arrive on the 20th (cutoff) and are due on the 14th of the next month. The August SOA
+    // is the starting balance and was converted in full to a 6-month installment billed from the September SOA.
+    [Fact]
+    public void Calculate_MonthlySoaHistoryWithAConvertedStartingBalance_ChainsSoasWithoutDoubleCounting()
+    {
+        // Arrange
+        var august = new DateOnly(2026, 8, 20);
+        var plan = new LedgerInstallmentPlan(Guid.NewGuid(), new DateOnly(2026, 8, 25), 51_926m, 6, 9_111.31m, 0m, new DateOnly(2026, 9, 20));
+        var september = new LedgerStatement(Guid.NewGuid(), new DateOnly(2026, 9, 20), new DateOnly(2026, 8, 21), new DateOnly(2026, 9, 20), 30_647.10m);
+        var october = new LedgerStatement(Guid.NewGuid(), new DateOnly(2026, 10, 20), new DateOnly(2026, 9, 21), new DateOnly(2026, 10, 20), 73_001.67m);
+        var november = new LedgerStatement(Guid.NewGuid(), new DateOnly(2026, 11, 20), new DateOnly(2026, 10, 21), new DateOnly(2026, 11, 20), 119_380.75m);
+        var payments = new[] { Payment(new DateOnly(2026, 10, 2), 30_647.10m), Payment(new DateOnly(2026, 11, 8), 12_000m) };
+
+        // Act
+        var ledger = CreditCardDebtCalculator.Calculate(51_926m, august, [september, october, november], payments, [plan], new DateOnly(2026, 11, 27), paymentDueDay: 14);
+
+        // Assert: the August SOA was settled by the conversion, not by a payment.
+        ledger.ConvertedFromInitialBalance.Should().Be(51_926m);
+        ledger.PaidTowardInitialBalance.Should().Be(0m);
+
+        var (sep, oct, nov) = (ledger.Periods[0], ledger.Periods[1], ledger.Periods[2]);
+        sep.PeriodStartDate.Should().Be(new DateOnly(2026, 8, 21));
+        sep.DueDate.Should().Be(new DateOnly(2026, 10, 14));
+        sep.OpeningBalance.Should().Be(51_926m);
+        sep.TotalPayments.Should().Be(0m);
+        sep.InstallmentConversions.Should().Be(51_926m);
+        sep.InstallmentPrincipalBilled.Should().Be(8_654.33m);
+        sep.InstallmentInterestBilled.Should().Be(456.98m);
+        sep.NetDebtMovement.Should().Be(-21_278.90m);
+        sep.EstimatedNetActivity.Should().Be(21_992.77m);
+        sep.AdjustedDebtMovement.Should().Be(21_992.77m);
+        sep.TotalDebt.Should().Be(73_918.77m);
+        sep.PaidTowardStatement.Should().Be(30_647.10m);
+        sep.IsFullyPaid.Should().BeTrue();
+
+        // The Oct 2 payment for the September SOA is posted in the October cycle (Sep 21 – Oct 20) only.
+        oct.DueDate.Should().Be(new DateOnly(2026, 11, 14));
+        oct.OpeningBalance.Should().Be(30_647.10m);
+        oct.TotalPayments.Should().Be(30_647.10m);
+        oct.EstimatedNetActivity.Should().Be(64_347.34m);
+        oct.AdjustedDebtMovement.Should().Be(33_700.24m);
+        oct.TotalDebt.Should().Be(107_619.01m);
+        oct.PaidTowardStatement.Should().Be(12_000m);
+        // The unpaid ₱61,001.67 is inside the November balance, so it is carried, not "left to pay" a second time.
+        oct.CarriedToNextStatement.Should().Be(61_001.67m);
+        oct.AmountLeftToPay.Should().Be(0m);
+
+        nov.DueDate.Should().Be(new DateOnly(2026, 12, 14));
+        nov.OpeningBalance.Should().Be(73_001.67m);
+        nov.TotalPayments.Should().Be(12_000m);
+        nov.EstimatedNetActivity.Should().Be(49_724.75m);
+        nov.AdjustedDebtMovement.Should().Be(37_724.75m);
+        nov.InstallmentBalance.Should().Be(25_963.01m);
+        nov.TotalDebt.Should().Be(145_343.76m);
+        nov.PaidTowardStatement.Should().Be(0m);
+        nov.AmountLeftToPay.Should().Be(119_380.75m);
+        nov.CarriedToNextStatement.Should().Be(0m);
+
+        ledger.CurrentOutstanding.Should().Be(119_380.75m);
+        ledger.CurrentTotalDebt.Should().Be(145_343.76m);
+        // Total debt went from ₱51,926 to ₱145,343.76: the sum of the three actual movements.
+        (sep.AdjustedDebtMovement + oct.AdjustedDebtMovement + nov.AdjustedDebtMovement).Should().Be(145_343.76m - 51_926m);
+    }
+
+    [Theory]
+    [InlineData(2026, 10, 20, 14, 2026, 11, 14)] // due next month
+    [InlineData(2026, 10, 5, 25, 2026, 10, 25)]  // due later the same month
+    [InlineData(2026, 1, 3, 31, 2026, 1, 31)]
+    [InlineData(2026, 1, 31, 30, 2026, 2, 28)]   // clamped to a short month
+    public void DueDate_IsTheFirstDueDayAfterTheStatementDate(int year, int month, int day, int dueDay, int dueYear, int dueMonth, int dueDayOfMonth)
+        => CreditCardDebtCalculator.DueDate(new DateOnly(year, month, day), dueDay).Should().Be(new DateOnly(dueYear, dueMonth, dueDayOfMonth));
 }

@@ -12,6 +12,7 @@ namespace FinancialSuite.Application.SavedTransaction.Commands.Update
         public decimal? Amount { get; set; }
         public Guid TransactionCategoryId { get; set; }
         public Guid? PaymentMethodId { get; set; }
+        public int? DueDay { get; set; }
         public string? Remarks { get; set; }
     }
 

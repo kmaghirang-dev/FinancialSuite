@@ -13,7 +13,8 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands.Create
         IMapper mapper,
         IUserContext userContext,
         ILedgerTransactionRepository repository,
-        IScheduledPaymentRepository scheduledPaymentRepository) : IRequestHandler<CreateLedgerTransactionCommand, Guid>
+        IScheduledPaymentRepository scheduledPaymentRepository,
+        ISavedTransactionRepository savedTransactionRepository) : IRequestHandler<CreateLedgerTransactionCommand, Guid>
     {
         public async Task<Guid> Handle(CreateLedgerTransactionCommand request, CancellationToken cancellationToken)
         {
@@ -29,6 +30,14 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands.Create
                                throw new NotFoundException(nameof(Domain.Entities.ScheduledPayment), scheduledPaymentId.ToString());
                 if (schedule.TransactionType != request.TransactionType)
                     throw new ConflictException("A transaction can only be linked to a recurring payment of the same type.");
+            }
+
+            if (request.SavedTransactionId is { } savedTransactionId)
+            {
+                var saved = await savedTransactionRepository.GetByIdAsync(savedTransactionId) ??
+                            throw new NotFoundException(nameof(Domain.Entities.SavedTransaction), savedTransactionId.ToString());
+                if (saved.TransactionType != request.TransactionType)
+                    throw new ConflictException("A transaction can only be linked to a saved transaction of the same type.");
             }
 
             var data = mapper.Map<Domain.Entities.LedgerTransaction>(request);

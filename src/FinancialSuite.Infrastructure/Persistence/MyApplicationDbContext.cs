@@ -233,6 +233,13 @@ namespace FinancialSuite.Infrastructure.Persistence
 
             modelBuilder.Entity<SavedTransaction>().Property(x => x.Amount).HasPrecision(18, 2);
 
+            // Deleting a saved transaction keeps the rows added from it.
+            modelBuilder.Entity<LedgerTransaction>()
+                .HasOne<SavedTransaction>()
+                .WithMany()
+                .HasForeignKey(x => x.SavedTransactionId)
+                .OnDelete(DeleteBehavior.SetNull);
+
             // A name is used once per user and type.
             modelBuilder.Entity<SavedTransaction>()
                 .HasIndex(x => new { x.CreatedBy, x.TransactionType, x.Name })

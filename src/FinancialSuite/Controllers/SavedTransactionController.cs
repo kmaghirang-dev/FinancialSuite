@@ -6,6 +6,7 @@ using FinancialSuite.Application.SavedTransaction.Commands.Delete;
 using FinancialSuite.Application.SavedTransaction.Commands.Toggle;
 using FinancialSuite.Application.SavedTransaction.Commands.Update;
 using FinancialSuite.Application.SavedTransaction.Queries;
+using FinancialSuite.Application.SavedTransaction.Queries.GetPending;
 
 namespace FinancialSuite.API.Controllers
 {
@@ -17,6 +18,13 @@ namespace FinancialSuite.API.Controllers
     {
         [HttpGet]
         public async Task<IActionResult> GetAll([FromQuery] GetAllSavedTransactionQuery query)
+        {
+            return Ok(await mediator.Send(query));
+        }
+
+        // Saved transactions with a due day not recorded yet in the month.
+        [HttpGet("pending")]
+        public async Task<IActionResult> GetPending([FromQuery] GetPendingSavedTransactionQuery query)
         {
             return Ok(await mediator.Send(query));
         }

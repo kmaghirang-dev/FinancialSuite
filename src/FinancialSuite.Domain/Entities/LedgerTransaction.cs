@@ -35,6 +35,8 @@ namespace FinancialSuite.Domain.Entities
         // only through the installment, so the months always stay complete and in order.
         public Guid? LedgerInstallmentId { get; set; }
         public int? InstallmentNumber { get; set; }
+        // The saved transaction the form was filled from when the row was added; tells the reminder it was recorded.
+        public Guid? SavedTransactionId { get; set; }
         // Statement line or other outside reference; unique per user when set, so an import cannot add a line twice.
         [MaxLength(100)]
         public string ExternalReference { get; set; } = string.Empty;

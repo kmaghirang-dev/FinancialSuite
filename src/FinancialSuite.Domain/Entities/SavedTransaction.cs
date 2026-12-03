@@ -3,7 +3,7 @@ using System.ComponentModel.DataAnnotations;
 namespace FinancialSuite.Domain.Entities
 {
     // A reusable Money In / Money Out template (e.g. House Rent). Choosing it fills the transaction form; it never
-    // creates a transaction itself and is never linked to the rows made from it.
+    // creates a transaction itself. Rows added from it keep its id (LedgerTransaction.SavedTransactionId).
     public class SavedTransaction
     {
         [Key]
@@ -20,6 +20,9 @@ namespace FinancialSuite.Domain.Entities
         public decimal? Amount { get; set; }
         public Guid TransactionCategoryId { get; set; }
         public Guid? PaymentMethodId { get; set; }
+        // Day of the month it is due (1-31; the last day in shorter months). Null = not expected every month, so it
+        // never shows as pending.
+        public int? DueDay { get; set; }
         [MaxLength(1000)]
         public string Remarks { get; set; } = string.Empty;
         public bool IsActive { get; set; }

@@ -527,6 +527,9 @@ namespace FinancialSuite.Infrastructure.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<Guid?>("SavedTransactionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid?>("ScheduledPaymentId")
                         .HasColumnType("uniqueidentifier");
 
@@ -560,6 +563,8 @@ namespace FinancialSuite.Infrastructure.Migrations
                         .HasFilter("[LoanPaymentId] IS NOT NULL");
 
                     b.HasIndex("PaymentMethodId");
+
+                    b.HasIndex("SavedTransactionId");
 
                     b.HasIndex("TransactionCategoryId");
 
@@ -844,6 +849,9 @@ namespace FinancialSuite.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("DueDay")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -1297,6 +1305,11 @@ namespace FinancialSuite.Infrastructure.Migrations
                         .HasForeignKey("PaymentMethodId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("FinancialSuite.Domain.Entities.SavedTransaction", null)
+                        .WithMany()
+                        .HasForeignKey("SavedTransactionId")
+                        .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("FinancialSuite.Domain.Entities.ScheduledPayment", "ScheduledPayment")
                         .WithMany("Transactions")

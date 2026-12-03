@@ -18,6 +18,8 @@ namespace FinancialSuite.Application.SavedTransaction.Commands
         decimal? Amount { get; }
         Guid TransactionCategoryId { get; }
         Guid? PaymentMethodId { get; }
+        // Day of the month it is due; null when it is not expected every month.
+        int? DueDay { get; }
         string? Remarks { get; }
     }
 
@@ -42,6 +44,7 @@ namespace FinancialSuite.Application.SavedTransaction.Commands
                 .When(x => x.Amount != null);
 
             RuleFor(x => x.TransactionCategoryId).NotEmpty().WithMessage("'Category' must not be empty.");
+            RuleFor(x => x.DueDay).InclusiveBetween(1, 31).When(x => x.DueDay != null);
             RuleFor(x => x.Remarks).MaximumLength(1000);
         }
     }

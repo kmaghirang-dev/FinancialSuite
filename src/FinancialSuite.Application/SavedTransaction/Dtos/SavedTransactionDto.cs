@@ -22,6 +22,7 @@ namespace FinancialSuite.Application.SavedTransaction.Dtos
         public bool CategoryIsActive { get; set; }
         public Guid? PaymentMethodId { get; set; }
         public string PaymentMethodName { get; set; } = string.Empty;
+        public int? DueDay { get; set; }
         public string Remarks { get; set; } = string.Empty;
         public bool IsActive { get; set; }
         public string CreatedBy { get; set; } = string.Empty;

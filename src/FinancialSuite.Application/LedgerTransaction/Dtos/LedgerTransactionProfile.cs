@@ -44,6 +44,7 @@ namespace FinancialSuite.Application.LedgerTransaction.Dtos
                 .ForMember(dest => dest.ExternalReference, opt => opt.MapFrom(src => (src.ExternalReference ?? string.Empty).Trim()))
                 .ForMember(dest => dest.Remarks, opt => opt.MapFrom(src => (src.Remarks ?? string.Empty).Trim()))
                 .ForMember(dest => dest.ScheduledPeriodDate, opt => opt.Ignore())
+                .ForMember(dest => dest.SavedTransactionId, opt => opt.Ignore())
                 .ForMember(dest => dest.DateUpdated, opt => opt.MapFrom(src => DateTime.Now));
         }
     }

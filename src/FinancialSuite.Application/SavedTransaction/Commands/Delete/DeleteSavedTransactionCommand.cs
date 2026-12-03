@@ -5,7 +5,7 @@ using FinancialSuite.Domain.Repositories;
 
 namespace FinancialSuite.Application.SavedTransaction.Commands.Delete
 {
-    // Saved transactions are only templates (no transaction links to them), so deleting one removes nothing else.
+    // Saved transactions are only templates, so deleting one removes nothing else; rows added from it lose the link.
     public class DeleteSavedTransactionCommand(Guid id) : IRequest
     {
         public Guid Id { get; } = id;

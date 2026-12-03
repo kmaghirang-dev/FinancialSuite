@@ -11,6 +11,8 @@ namespace FinancialSuite.Domain.Entities
     {
         [Key]
         public Guid DropDownCategoryId { get; set; }
+        // The list this list depends on (TransactionCategory -> TransactionType), as in BusinessLedger.
+        public Guid? ParentDropDownCategoryId { get; set; }
         [MaxLength(100)]
         public string Value { get; set; } = string.Empty;
         [MaxLength(100)]
@@ -20,6 +22,7 @@ namespace FinancialSuite.Domain.Entities
         public string UpdatedBy { get; set; } = string.Empty;
         public DateTime DateUpdated { get; set; }
         public bool IsActive { get; set; }
+        public DropDownCategory? ParentDropDownCategory { get; set; }
         public List<DropDownDetail>? DropDownDetails { get; set; }
     }
 }

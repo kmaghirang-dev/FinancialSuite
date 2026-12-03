@@ -12,19 +12,23 @@ namespace FinancialSuite.Infrastructure.Repositories
         : BaseRepository<LedgerTransaction>(dbContext), ILedgerTransactionRepository
     {
         public override async Task<LedgerTransaction?> GetByIdAsync(Guid id)
-            => await WithLookups().FirstOrDefaultAsync(x => x.LedgerTransactionId == id);
+        {
+            await DbContext.LoadLedgerCategoryTreeAsync();
+            return await WithLookups().FirstOrDefaultAsync(x => x.LedgerTransactionId == id);
+        }
 
         public async Task<(IEnumerable<LedgerTransaction>, int)> GetAllMatchingAsync(LedgerTransactionFilter filter, int pageSize, int pageNumber, string? sortBy, SortDirection? sortDirection)
         {
+            await DbContext.LoadLedgerCategoryTreeAsync();
             var searchPhraseLower = filter.SearchPhrase?.ToLower();
+            var categoryIds = filter.CategoryIds?.ToList();
 
             var baseQuery = WithLookups()
                 .Where(x =>
                     (filter.From == null || x.TransactionDate >= filter.From) &&
                     (filter.To == null || x.TransactionDate <= filter.To) &&
                     (filter.TransactionType == null || x.TransactionType == filter.TransactionType) &&
-                    (filter.CategoryId == null || x.CategoryId == filter.CategoryId) &&
-                    (filter.CategoryDetailId == null || x.CategoryDetailId == filter.CategoryDetailId) &&
+                    (categoryIds == null || categoryIds.Contains(x.TransactionCategoryId)) &&
                     (filter.PaymentMethodId == null || x.PaymentMethodId == filter.PaymentMethodId) &&
                     (filter.ScheduledPaymentId == null || x.ScheduledPaymentId == filter.ScheduledPaymentId) &&
                     (searchPhraseLower == null ||
@@ -64,19 +68,23 @@ namespace FinancialSuite.Infrastructure.Repositories
         }
 
         public async Task<IEnumerable<LedgerTransaction>> GetForPeriodAsync(DateOnly from, DateOnly to)
-            => await WithLookups()
+        {
+            await DbContext.LoadLedgerCategoryTreeAsync();
+            return await WithLookups()
                 .Where(x => x.TransactionDate >= from && x.TransactionDate <= to)
                 .ToListAsync();
+        }
 
         public async Task<DropDownDetail?> GetDropDownDetailAsync(Guid dropDownDetailId)
             => await DbContext.DropDownDetails
                 .Include(x => x.DropDownCategory)
                 .FirstOrDefaultAsync(x => x.DropDownDetailId == dropDownDetailId);
 
-        public async Task<DropDownCategory?> GetDropDownCategoryAsync(Guid dropDownCategoryId)
-            => await DbContext.DropDownCategories
-                .Include(x => x.DropDownDetails)
-                .FirstOrDefaultAsync(x => x.DropDownCategoryId == dropDownCategoryId);
+        public async Task<List<DropDownDetail>> GetCategoryTreeAsync()
+            => await DbContext.LoadLedgerCategoryTreeAsync();
+
+        public async Task<DropDownDetail?> GetCategoryNodeAsync(Guid dropDownDetailId)
+            => (await DbContext.LoadLedgerCategoryTreeAsync()).FirstOrDefault(x => x.DropDownDetailId == dropDownDetailId);
 
         public async Task<DropDownCategory?> GetDropDownCategoryByValueAsync(string value)
             => await DbContext.DropDownCategories
@@ -96,26 +104,16 @@ namespace FinancialSuite.Infrastructure.Repositories
 
         public void Remove(LedgerTransaction transaction) => DbContext.LedgerTransactions.Remove(transaction);
 
-        public async Task<IEnumerable<DropDownCategory>> GetLedgerDropDownCategoriesAsync()
-            => await DbContext.DropDownCategories
-                .Include(x => x.DropDownDetails!.Where(d => d.IsActive).OrderBy(d => d.DisplayValue))
-                .Where(x => x.IsActive &&
-                            (x.Value == DropDownCategoryValues.PaymentMethod ||
-                             x.Value.StartsWith(DropDownCategoryValues.ExpenseCategoryPrefix) ||
-                             x.Value.StartsWith(DropDownCategoryValues.IncomeCategoryPrefix)))
-                .OrderBy(x => x.Value)
-                .ToListAsync();
-
         public async Task<bool> ExternalReferenceExistsAsync(string externalReference, Guid? exceptId)
             => await DbContext.LedgerTransactions
                 .AnyAsync(x => x.ExternalReference == externalReference && x.LedgerTransactionId != exceptId);
 
         private IQueryable<LedgerTransaction> WithLookups()
             => DbContext.LedgerTransactions
-                .Include(x => x.Category)
-                .Include(x => x.CategoryDetail)
+                .Include(x => x.TransactionCategory)
                 .Include(x => x.PaymentMethod)
                 .Include(x => x.ScheduledPayment)
-                .Include(x => x.LoanPayment).ThenInclude(x => x!.Loan);
+                .Include(x => x.LoanPayment).ThenInclude(x => x!.Loan)
+                .Include(x => x.LedgerInstallment);
     }
 }

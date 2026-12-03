@@ -16,6 +16,7 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands.Delete
             var data = await repository.GetByIdAsync(id) ??
                        throw new NotFoundException(nameof(Domain.Entities.LedgerTransaction), id.ToString());
             if (data.LoanPaymentId != null) throw new ConflictException(LedgerCategories.LoanRowMessage);
+            if (data.LedgerInstallmentId != null) throw new ConflictException(LedgerInstallment.Commands.LedgerInstallmentRules.RowMessage);
 
             await repository.DeleteAsync(data);
         }

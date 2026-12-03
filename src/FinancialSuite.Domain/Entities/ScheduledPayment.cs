@@ -15,8 +15,11 @@ namespace FinancialSuite.Domain.Entities
         [MaxLength(200)]
         public string Name { get; set; } = string.Empty;
         public decimal Amount { get; set; }
-        public Guid CategoryId { get; set; }
-        public Guid? CategoryDetailId { get; set; }
+        // A TransactionCategory value with no active children; copied onto every generated row.
+        public Guid TransactionCategoryId { get; set; }
+        // Legacy (before the category tree); read-only, see LedgerTransaction.
+        public Guid? LegacyCategoryId { get; set; }
+        public Guid? LegacyCategoryDetailId { get; set; }
         public Guid PaymentMethodId { get; set; }
         // Day / Week / Month / Year (FrequencyUnits) x FrequencyInterval.
         [MaxLength(10)]
@@ -38,8 +41,7 @@ namespace FinancialSuite.Domain.Entities
         public DateTime DateUpdated { get; set; }
         // False = archived: kept with its history, no longer generates or shows in the overview.
         public bool IsActive { get; set; }
-        public DropDownCategory? Category { get; set; }
-        public DropDownDetail? CategoryDetail { get; set; }
+        public DropDownDetail? TransactionCategory { get; set; }
         public DropDownDetail? PaymentMethod { get; set; }
         public List<LedgerTransaction> Transactions { get; set; } = new List<LedgerTransaction>();
     }

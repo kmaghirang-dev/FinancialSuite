@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using MediatR;
+using FinancialSuite.Application.DropDownCategory;
 using Microsoft.Extensions.Logging;
 using FinancialSuite.Application.DropDownDetails.Commands.DeleteAllByCategory;
 using FinancialSuite.Domain.Exceptions;
@@ -31,6 +32,8 @@ namespace FinancialSuite.Application.DropDownDetails.Commands.DeleteById
 
             if (details == null || !details.Any()) throw new NotFoundException(nameof(DropDownDetails), detailId.ToString());
 
+            DropDownGuard.EnsureNotTree(data);
+            await DropDownGuard.EnsureNotInUseAsync(detailsRepository, details.Select(x => x.DropDownDetailId));
             await detailsRepository.DeleteAsync(details);
         }
     }

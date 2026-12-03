@@ -24,8 +24,9 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands.Update
             var data = await repository.GetByIdAsync(id) ??
                        throw new NotFoundException(nameof(Domain.Entities.LedgerTransaction), id.ToString());
             if (data.LoanPaymentId != null) throw new ConflictException(LedgerCategories.LoanRowMessage);
+            if (data.LedgerInstallmentId != null) throw new ConflictException(LedgerInstallment.Commands.LedgerInstallmentRules.RowMessage);
 
-            var (category, subcategory) = await LedgerLookup.GetCategoryAsync(repository, request.CategoryId, request.CategoryDetailId, request.TransactionType);
+            var category = await LedgerLookup.GetCategoryAsync(repository, request.TransactionCategoryId, request.TransactionType);
             var paymentMethod = await LedgerLookup.GetPaymentMethodAsync(repository, request.PaymentMethodId, request.TransactionType);
             await LedgerLookup.CheckExternalReferenceAsync(repository, request.ExternalReference, id);
 
@@ -42,8 +43,7 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands.Update
             if (data.ScheduledPaymentId != request.ScheduledPaymentId) data.ScheduledPeriodDate = null;
 
             mapper.Map(request, data);
-            data.Category = category;
-            data.CategoryDetail = subcategory;
+            data.TransactionCategory = category;
             data.PaymentMethod = paymentMethod;
             data.ScheduledPayment = schedule;
             data.UpdatedBy = currentUser.UserName;

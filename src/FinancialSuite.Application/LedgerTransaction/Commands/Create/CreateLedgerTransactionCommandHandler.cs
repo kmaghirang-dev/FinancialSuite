@@ -19,7 +19,7 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands.Create
         {
             var currentUser = userContext.GetCurrentUser()!;
 
-            await LedgerLookup.GetCategoryAsync(repository, request.CategoryId, request.CategoryDetailId, request.TransactionType);
+            await LedgerLookup.GetCategoryAsync(repository, request.TransactionCategoryId, request.TransactionType);
             await LedgerLookup.GetPaymentMethodAsync(repository, request.PaymentMethodId, request.TransactionType);
             await LedgerLookup.CheckExternalReferenceAsync(repository, request.ExternalReference, null);
 

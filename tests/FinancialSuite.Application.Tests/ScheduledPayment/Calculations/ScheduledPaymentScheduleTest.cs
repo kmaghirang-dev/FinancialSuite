@@ -19,8 +19,7 @@ public class ScheduledPaymentScheduleTest
             TransactionType = type,
             Name = "Netflix",
             Amount = amount,
-            CategoryId = Guid.NewGuid(),
-            CategoryDetailId = Guid.NewGuid(),
+            TransactionCategoryId = Guid.NewGuid(),
             PaymentMethodId = Guid.NewGuid(),
             FrequencyUnit = unit,
             FrequencyInterval = interval,
@@ -44,7 +43,7 @@ public class ScheduledPaymentScheduleTest
         // Assert
         created.Select(x => x.TransactionDate).Should().Equal(new DateOnly(2026, 9, 5), new DateOnly(2026, 10, 5), new DateOnly(2026, 11, 5));
         created.Should().OnlyContain(x => x.ScheduledPeriodDate == x.TransactionDate && x.Amount == 449m && x.CreatedBy == "owner@example.com");
-        created.Should().OnlyContain(x => x.CategoryId == schedule.CategoryId && x.CategoryDetailId == schedule.CategoryDetailId);
+        created.Should().OnlyContain(x => x.TransactionCategoryId == schedule.TransactionCategoryId);
         schedule.NextGenerationDate.Should().Be(new DateOnly(2026, 12, 5));
     }
 

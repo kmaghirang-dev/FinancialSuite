@@ -5,6 +5,7 @@ namespace FinancialSuite.Application.LedgerTransaction.Dtos
     {
         public List<LedgerOptionDto> MoneyInPaymentMethods { get; set; } = new List<LedgerOptionDto>();
         public List<LedgerOptionDto> MoneyOutPaymentMethods { get; set; } = new List<LedgerOptionDto>();
+        // Active category trees (top-level categories with their active children, any depth).
         public List<LedgerCategoryOptionDto> IncomeCategories { get; set; } = new List<LedgerCategoryOptionDto>();
         public List<LedgerCategoryOptionDto> ExpenseCategories { get; set; } = new List<LedgerCategoryOptionDto>();
     }
@@ -18,9 +19,12 @@ namespace FinancialSuite.Application.LedgerTransaction.Dtos
 
     public class LedgerCategoryOptionDto
     {
-        public Guid CategoryId { get; set; }
+        public Guid Id { get; set; }
+        public string Code { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
-        // Empty when the category has no subcategories (then none is required).
-        public List<LedgerOptionDto> Subcategories { get; set; } = new List<LedgerOptionDto>();
+        // "Bills › Electricity".
+        public string Path { get; set; } = string.Empty;
+        // Empty = a category that can be chosen; otherwise one of its children must be.
+        public List<LedgerCategoryOptionDto> Children { get; set; } = new List<LedgerCategoryOptionDto>();
     }
 }

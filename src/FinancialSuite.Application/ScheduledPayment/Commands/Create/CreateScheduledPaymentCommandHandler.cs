@@ -19,7 +19,7 @@ namespace FinancialSuite.Application.ScheduledPayment.Commands.Create
         {
             var currentUser = userContext.GetCurrentUser()!;
 
-            await LedgerLookup.GetCategoryAsync(ledgerRepository, request.CategoryId, request.CategoryDetailId, request.TransactionType);
+            await LedgerLookup.GetCategoryAsync(ledgerRepository, request.TransactionCategoryId, request.TransactionType);
             await LedgerLookup.GetPaymentMethodAsync(ledgerRepository, request.PaymentMethodId, request.TransactionType);
 
             var data = mapper.Map<Domain.Entities.ScheduledPayment>(request);

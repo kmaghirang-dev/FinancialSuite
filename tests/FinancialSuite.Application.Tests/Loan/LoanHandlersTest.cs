@@ -104,7 +104,7 @@ public class LoanHandlersTest
     public async Task CreateLoan_TypeFromAnotherCategory_ThrowsNotFound()
     {
         // Arrange
-        SetUpLoanType(true, DropDownCategoryValues.MediaType);
+        SetUpLoanType(true, DropDownCategoryValues.PaymentMethod);
         var handler = new CreateLoanCommandHandler(new Mock<ILogger<CreateLoanCommandHandler>>().Object, _mapper, _userContextMock.Object, _repositoryMock.Object);
 
         // Act

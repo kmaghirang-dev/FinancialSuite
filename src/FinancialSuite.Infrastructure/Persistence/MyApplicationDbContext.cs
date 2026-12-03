@@ -33,6 +33,8 @@ namespace FinancialSuite.Infrastructure.Persistence
         internal DbSet<LoanAdvanceAdjustment> LoanAdvanceAdjustments { get; set; }
         internal DbSet<LedgerTransaction> LedgerTransactions { get; set; }
         internal DbSet<ScheduledPayment> ScheduledPayments { get; set; }
+        internal DbSet<SavedTransaction> SavedTransactions { get; set; }
+        internal DbSet<LedgerInstallment> LedgerInstallments { get; set; }
 
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -94,8 +96,11 @@ namespace FinancialSuite.Infrastructure.Persistence
             modelBuilder.Entity<CreditCardInstallmentPlan>()
                 .HasIndex(x => new { x.CreditCardId, x.ConversionDate });
 
+            ConfigureDropDowns(modelBuilder);
             ConfigureLoans(modelBuilder);
             ConfigureLedger(modelBuilder);
+            ConfigureSavedTransactions(modelBuilder);
+            ConfigureInstallments(modelBuilder);
 
             ApplyOwnershipFilter<DropDownCategory>(modelBuilder);
             ApplyOwnershipFilter<DropDownDetail>(modelBuilder);
@@ -109,27 +114,26 @@ namespace FinancialSuite.Infrastructure.Persistence
             ApplyOwnershipFilter<LoanAdvanceAdjustment>(modelBuilder);
             ApplyOwnershipFilter<LedgerTransaction>(modelBuilder);
             ApplyOwnershipFilter<ScheduledPayment>(modelBuilder);
+            ApplyOwnershipFilter<SavedTransaction>(modelBuilder);
+            ApplyOwnershipFilter<LedgerInstallment>(modelBuilder);
         }
 
         private static void ConfigureLedger(ModelBuilder modelBuilder)
         {
             modelBuilder.Entity<LedgerTransaction>()
-                .HasOne(x => x.Category)
+                .HasOne(x => x.TransactionCategory)
                 .WithMany()
-                .HasForeignKey(x => x.CategoryId)
+                .HasForeignKey(x => x.TransactionCategoryId)
                 .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<ScheduledPayment>()
-                .HasOne(x => x.Category)
+                .HasOne(x => x.TransactionCategory)
                 .WithMany()
-                .HasForeignKey(x => x.CategoryId)
+                .HasForeignKey(x => x.TransactionCategoryId)
                 .OnDelete(DeleteBehavior.NoAction);
 
-            modelBuilder.Entity<LedgerTransaction>()
-                .HasOne(x => x.CategoryDetail)
-                .WithMany()
-                .HasForeignKey(x => x.CategoryDetailId)
-                .OnDelete(DeleteBehavior.NoAction);
+            ConfigureLegacyCategory<LedgerTransaction>(modelBuilder);
+            ConfigureLegacyCategory<ScheduledPayment>(modelBuilder);
 
             modelBuilder.Entity<LedgerTransaction>()
                 .HasOne(x => x.PaymentMethod)
@@ -141,12 +145,6 @@ namespace FinancialSuite.Infrastructure.Persistence
                 .HasOne(x => x.ScheduledPayment)
                 .WithMany(x => x.Transactions)
                 .HasForeignKey(x => x.ScheduledPaymentId)
-                .OnDelete(DeleteBehavior.NoAction);
-
-            modelBuilder.Entity<ScheduledPayment>()
-                .HasOne(x => x.CategoryDetail)
-                .WithMany()
-                .HasForeignKey(x => x.CategoryDetailId)
                 .OnDelete(DeleteBehavior.NoAction);
 
             modelBuilder.Entity<ScheduledPayment>()
@@ -183,6 +181,92 @@ namespace FinancialSuite.Infrastructure.Persistence
                 .HasIndex(x => new { x.CreatedBy, x.ExternalReference })
                 .IsUnique()
                 .HasFilter("[ExternalReference] <> ''");
+        }
+
+        // The pre-tree category columns keep their names, foreign keys and indexes; only the C# names say "Legacy".
+        private static void ConfigureLegacyCategory<TEntity>(ModelBuilder modelBuilder) where TEntity : class
+        {
+            modelBuilder.Entity<TEntity>().Property<Guid?>("LegacyCategoryId").HasColumnName("CategoryId");
+            modelBuilder.Entity<TEntity>().Property<Guid?>("LegacyCategoryDetailId").HasColumnName("CategoryDetailId");
+
+            modelBuilder.Entity<TEntity>()
+                .HasOne<DropDownCategory>()
+                .WithMany()
+                .HasForeignKey("LegacyCategoryId")
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<TEntity>()
+                .HasOne<DropDownDetail>()
+                .WithMany()
+                .HasForeignKey("LegacyCategoryDetailId")
+                .OnDelete(DeleteBehavior.NoAction);
+        }
+
+        private static void ConfigureDropDowns(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<DropDownCategory>()
+                .HasOne(x => x.ParentDropDownCategory)
+                .WithMany()
+                .HasForeignKey(x => x.ParentDropDownCategoryId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<DropDownDetail>()
+                .HasOne(x => x.ParentDropDownDetail)
+                .WithMany(x => x.ChildDropDownDetails)
+                .HasForeignKey(x => x.ParentDropDownDetailId)
+                .OnDelete(DeleteBehavior.NoAction);
+        }
+
+        private static void ConfigureSavedTransactions(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<SavedTransaction>()
+                .HasOne(x => x.TransactionCategory)
+                .WithMany()
+                .HasForeignKey(x => x.TransactionCategoryId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<SavedTransaction>()
+                .HasOne(x => x.PaymentMethod)
+                .WithMany()
+                .HasForeignKey(x => x.PaymentMethodId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<SavedTransaction>().Property(x => x.Amount).HasPrecision(18, 2);
+
+            // A name is used once per user and type.
+            modelBuilder.Entity<SavedTransaction>()
+                .HasIndex(x => new { x.CreatedBy, x.TransactionType, x.Name })
+                .IsUnique();
+        }
+
+        private static void ConfigureInstallments(ModelBuilder modelBuilder)
+        {
+            modelBuilder.Entity<LedgerInstallment>()
+                .HasOne(x => x.TransactionCategory)
+                .WithMany()
+                .HasForeignKey(x => x.TransactionCategoryId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<LedgerInstallment>()
+                .HasOne(x => x.PaymentMethod)
+                .WithMany()
+                .HasForeignKey(x => x.PaymentMethodId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            modelBuilder.Entity<LedgerInstallment>().Property(x => x.MonthlyAmount).HasPrecision(18, 2);
+
+            // The months are removed by the installment handlers before the installment itself.
+            modelBuilder.Entity<LedgerTransaction>()
+                .HasOne(x => x.LedgerInstallment)
+                .WithMany(x => x.Transactions)
+                .HasForeignKey(x => x.LedgerInstallmentId)
+                .OnDelete(DeleteBehavior.NoAction);
+
+            // Each month of an installment exists once.
+            modelBuilder.Entity<LedgerTransaction>()
+                .HasIndex(x => new { x.LedgerInstallmentId, x.InstallmentNumber })
+                .IsUnique()
+                .HasFilter("[LedgerInstallmentId] IS NOT NULL");
         }
 
         private static void ConfigureLoans(ModelBuilder modelBuilder)

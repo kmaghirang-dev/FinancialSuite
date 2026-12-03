@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using MediatR;
+using FinancialSuite.Application.DropDownCategory;
 using Microsoft.Extensions.Logging;
 using FinancialSuite.Domain.Exceptions;
 using FinancialSuite.Domain.Repositories;
@@ -19,6 +20,7 @@ namespace FinancialSuite.Application.DropDownCategory.Commands.Toggle
             var data = await repository.GetByIdAsync(id) ?? 
                        throw new NotFoundException(nameof(DropDownCategory), id.ToString());
 
+            if (data.IsActive != request.IsActive) DropDownGuard.EnsureCanToggleOrDelete(data);
             mapper.Map(request, data);
 
             await repository.SaveChanges();

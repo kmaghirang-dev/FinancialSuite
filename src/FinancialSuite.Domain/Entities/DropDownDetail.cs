@@ -12,6 +12,9 @@ namespace FinancialSuite.Domain.Entities
         [Key]
         public Guid DropDownDetailId { get; set; }
         public Guid DropDownCategoryId { get; set; }
+        // Parent value in the ledger category tree: a top-level category points to Money In / Money Out, a subcategory
+        // to its category, and so on to any depth. Null for values outside a tree.
+        public Guid? ParentDropDownDetailId { get; set; }
         [MaxLength(100)]
         public string Code { get; set; } = string.Empty;
         [MaxLength(100)]
@@ -29,5 +32,7 @@ namespace FinancialSuite.Domain.Entities
         public bool ForMoneyIn { get; set; } = true;
         public bool ForMoneyOut { get; set; } = true;
         public DropDownCategory? DropDownCategory { get; set; }
+        public DropDownDetail? ParentDropDownDetail { get; set; }
+        public List<DropDownDetail> ChildDropDownDetails { get; set; } = new List<DropDownDetail>();
     }
 }

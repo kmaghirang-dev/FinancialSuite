@@ -26,6 +26,17 @@ namespace FinancialSuite.Application.LoanPayment.Commands.SyncLedger
             {
                 if (payment.Loan == null) continue;
 
+                if (!LoanPaymentLedger.IsMirrored(payment))
+                {
+                    // Before the ledger start: no Money Out row.
+                    if (rows.TryGetValue(payment.LoanPaymentId, out var earlyRow))
+                    {
+                        repository.Remove(earlyRow);
+                        changed++;
+                    }
+                    continue;
+                }
+
                 if (!rows.TryGetValue(payment.LoanPaymentId, out var row))
                 {
                     repository.Add(LoanPaymentLedger.NewRow(payment, payment.Loan, lookups, SystemActor));
@@ -40,7 +51,7 @@ namespace FinancialSuite.Application.LoanPayment.Commands.SyncLedger
 
             if (changed > 0) await repository.SaveChanges();
 
-            logger.LogInformation("Loan payment ledger sync added or updated {Count} Money Out row(s)", changed);
+            logger.LogInformation("Loan payment ledger sync added, updated or removed {Count} Money Out row(s)", changed);
             return changed;
         }
     }

@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using MediatR;
+using FinancialSuite.Application.DropDownCategory;
 using Microsoft.Extensions.Logging;
 using FinancialSuite.Application.DropDownDetails.Commands.DeleteById;
 using FinancialSuite.Domain.Exceptions;
@@ -29,6 +30,7 @@ namespace FinancialSuite.Application.DropDownDetails.Commands.Toggle
 
             var details = data.DropDownDetails?.FirstOrDefault(x => x.DropDownDetailId == detailId);
 
+            DropDownGuard.EnsureNotTree(data);
             mapper.Map(request, details);
 
             await detailsRepository.SaveChanges();

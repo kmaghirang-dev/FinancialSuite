@@ -22,6 +22,26 @@ namespace FinancialSuite.Infrastructure.Repositories
             await DbContext.SaveChangesAsync();
         }
 
+        // Across every user (query filters off), so a value someone else uses is never deleted from under them.
+        public async Task<bool> IsInUseAsync(IReadOnlyCollection<Guid> detailIds, Guid? listId)
+        {
+            var ids = detailIds.ToList();
+            return await DbContext.LedgerTransactions.IgnoreQueryFilters().AnyAsync(x =>
+                       ids.Contains(x.PaymentMethodId) || ids.Contains(x.TransactionCategoryId) ||
+                       (x.LegacyCategoryDetailId != null && ids.Contains(x.LegacyCategoryDetailId.Value)) ||
+                       (listId != null && x.LegacyCategoryId == listId)) ||
+                   await DbContext.ScheduledPayments.IgnoreQueryFilters().AnyAsync(x =>
+                       ids.Contains(x.PaymentMethodId) || ids.Contains(x.TransactionCategoryId) ||
+                       (x.LegacyCategoryDetailId != null && ids.Contains(x.LegacyCategoryDetailId.Value)) ||
+                       (listId != null && x.LegacyCategoryId == listId)) ||
+                   await DbContext.SavedTransactions.IgnoreQueryFilters().AnyAsync(x =>
+                       ids.Contains(x.TransactionCategoryId) || (x.PaymentMethodId != null && ids.Contains(x.PaymentMethodId.Value))) ||
+                   await DbContext.LedgerInstallments.IgnoreQueryFilters().AnyAsync(x =>
+                       ids.Contains(x.TransactionCategoryId) || ids.Contains(x.PaymentMethodId)) ||
+                   await DbContext.Loans.IgnoreQueryFilters().AnyAsync(x => ids.Contains(x.LoanTypeId)) ||
+                   await DbContext.DropDownDetails.IgnoreQueryFilters().AnyAsync(x => x.ParentDropDownDetailId != null && ids.Contains(x.ParentDropDownDetailId.Value));
+        }
+
         public async Task DeleteAsync(IEnumerable<DropDownDetail> entities)
         {
             DbContext.DropDownDetails.RemoveRange(entities);

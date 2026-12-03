@@ -69,17 +69,25 @@ namespace FinancialSuite.Application.LedgerTransaction.Calculations
         private static List<Domain.Entities.LedgerTransaction> InRange(IEnumerable<Domain.Entities.LedgerTransaction> rows, DateOnly from, DateOnly to)
             => rows.Where(x => x.TransactionDate >= from && x.TransactionDate <= to).ToList();
 
+        // Rolls every row up to its top-level category (Bills), whatever depth was chosen.
         private static List<LedgerBreakdownDto> ByCategory(IEnumerable<Domain.Entities.LedgerTransaction> rows, string type)
             => Group(rows, type,
-                x => x.CategoryId,
-                x => LedgerCategories.DisplayName(x.Category?.Value),
+                x => LedgerCategoryTree.TopLevel(x.TransactionCategory)?.DropDownDetailId ?? x.TransactionCategoryId,
+                x => LedgerCategoryTree.TopLevel(x.TransactionCategory)?.DisplayValue ?? string.Empty,
                 _ => string.Empty);
 
+        // One line per chosen category; named by its path below the top level ("Electricity", "Utilities › Electricity").
         private static List<LedgerBreakdownDto> ByDetail(IEnumerable<Domain.Entities.LedgerTransaction> rows, string type)
             => Group(rows, type,
-                x => x.CategoryDetailId ?? x.CategoryId,
-                x => x.CategoryDetail?.DisplayValue ?? LedgerCategories.NoSubcategory,
-                x => LedgerCategories.DisplayName(x.Category?.Value));
+                x => x.TransactionCategoryId,
+                x => DetailName(x.TransactionCategory),
+                x => LedgerCategoryTree.TopLevel(x.TransactionCategory)?.DisplayValue ?? string.Empty);
+
+        private static string DetailName(Domain.Entities.DropDownDetail? node)
+        {
+            var below = LedgerCategoryTree.PathBelowTop(node);
+            return below.Length == 0 ? LedgerCategories.NoSubcategory : below;
+        }
 
         private static List<LedgerBreakdownDto> ByPaymentMethod(IEnumerable<Domain.Entities.LedgerTransaction> rows, string type)
             => Group(rows, type,

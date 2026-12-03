@@ -12,32 +12,42 @@ namespace FinancialSuite.Application.LedgerTransaction.Queries.GetOptions
     {
         public async Task<LedgerOptionsDto> Handle(GetLedgerOptionsQuery request, CancellationToken cancellationToken)
         {
-            var categories = (await repository.GetLedgerDropDownCategoriesAsync()).ToList();
-            var paymentMethods = categories
-                .Where(x => x.Value == DropDownCategoryValues.PaymentMethod)
-                .SelectMany(x => x.DropDownDetails ?? new List<DropDownDetail>())
-                .OrderBy(x => x.DisplayValue)
-                .ToList();
+            var paymentMethodList = await repository.GetDropDownCategoryByValueAsync(DropDownCategoryValues.PaymentMethod);
+            var paymentMethods = paymentMethodList == null || !paymentMethodList.IsActive
+                ? new List<DropDownDetail>()
+                : (paymentMethodList.DropDownDetails ?? new List<DropDownDetail>()).Where(x => x.IsActive).OrderBy(x => x.DisplayValue).ToList();
+
+            var tree = await repository.GetCategoryTreeAsync();
 
             return new LedgerOptionsDto
             {
                 MoneyInPaymentMethods = paymentMethods.Where(x => x.ForMoneyIn).Select(ToOption).ToList(),
                 MoneyOutPaymentMethods = paymentMethods.Where(x => x.ForMoneyOut).Select(ToOption).ToList(),
-                IncomeCategories = Categories(categories, LedgerTransactionTypes.Income),
-                ExpenseCategories = Categories(categories, LedgerTransactionTypes.Expense)
+                IncomeCategories = Categories(tree, TransactionTypeCodes.MoneyIn),
+                ExpenseCategories = Categories(tree, TransactionTypeCodes.MoneyOut)
             };
         }
 
-        private static List<LedgerCategoryOptionDto> Categories(IEnumerable<Domain.Entities.DropDownCategory> categories, string transactionType)
-            => categories
-                .Where(x => LedgerCategories.TypeOf(x.Value) == transactionType)
+        private static List<LedgerCategoryOptionDto> Categories(IEnumerable<DropDownDetail> tree, string typeCode)
+        {
+            var root = tree.FirstOrDefault(x => x.ParentDropDownDetailId == null && x.Code == typeCode &&
+                                                x.DropDownCategory?.Value == DropDownCategoryValues.TransactionType);
+            return root == null ? new List<LedgerCategoryOptionDto>() : Children(root);
+        }
+
+        // Inactive categories are left out together with everything below them.
+        private static List<LedgerCategoryOptionDto> Children(DropDownDetail node)
+            => node.ChildDropDownDetails
+                .Where(x => x.IsActive)
+                .OrderBy(x => x.DisplayValue)
                 .Select(x => new LedgerCategoryOptionDto
                 {
-                    CategoryId = x.DropDownCategoryId,
-                    Name = LedgerCategories.DisplayName(x.Value),
-                    Subcategories = (x.DropDownDetails ?? new List<DropDownDetail>()).Select(ToOption).ToList()
+                    Id = x.DropDownDetailId,
+                    Code = x.Code,
+                    Name = x.DisplayValue,
+                    Path = LedgerCategoryTree.Path(x),
+                    Children = Children(x)
                 })
-                .OrderBy(x => x.Name)
                 .ToList();
 
         private static LedgerOptionDto ToOption(DropDownDetail detail)

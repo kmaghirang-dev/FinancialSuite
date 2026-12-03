@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using MediatR;
+using FinancialSuite.Application.DropDownCategory;
 using Microsoft.Extensions.Logging;
 using FinancialSuite.Application.DropDownCategory.Commands.Create;
 using FinancialSuite.Domain.Repositories;
@@ -20,6 +21,7 @@ namespace FinancialSuite.Application.DropDownCategory.Commands.Update
             var data = await repository.GetByIdAsync(id) ??
                        throw new NotFoundException(nameof(DropDownCategory), id.ToString());
 
+            DropDownGuard.EnsureCanRename(data, request.Value);
             mapper.Map(request, data);
 
             await repository.SaveChanges();

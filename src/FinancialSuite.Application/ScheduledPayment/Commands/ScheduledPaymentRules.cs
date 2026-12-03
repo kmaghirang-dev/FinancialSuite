@@ -11,9 +11,8 @@ namespace FinancialSuite.Application.ScheduledPayment.Commands
         string TransactionType { get; }
         string Name { get; }
         decimal Amount { get; }
-        Guid CategoryId { get; }
-        // Subcategory; required only when the category has subcategories.
-        Guid? CategoryDetailId { get; }
+        // The category chosen in the tree (any depth; must have no active subcategories).
+        Guid TransactionCategoryId { get; }
         Guid PaymentMethodId { get; }
         // Day / Week / Month / Year x interval (Quarterly = Month x 3, Semi-Annually = Month x 6).
         string FrequencyUnit { get; }
@@ -41,7 +40,7 @@ namespace FinancialSuite.Application.ScheduledPayment.Commands
                 .GreaterThan(0)
                 .LessThanOrEqualTo(CreditCardRules.MaxAmount);
 
-            RuleFor(x => x.CategoryId).NotEmpty();
+            RuleFor(x => x.TransactionCategoryId).NotEmpty().WithMessage("'Category' must not be empty.");
             RuleFor(x => x.PaymentMethodId).NotEmpty();
 
             RuleFor(x => x.FrequencyUnit)

@@ -1,5 +1,6 @@
 using AutoMapper;
 using MediatR;
+using FinancialSuite.Application.DropDownCategory;
 using Microsoft.Extensions.Logging;
 using FinancialSuite.Domain.Exceptions;
 using FinancialSuite.Domain.Repositories;
@@ -25,6 +26,7 @@ namespace FinancialSuite.Application.DropDownDetails.Commands.Update
 
             if (details == null) throw new NotFoundException(nameof(DropDownDetails), detailId.ToString());
 
+            DropDownGuard.EnsureNotTree(data);
             mapper.Map(request, details);
 
             await detailsRepository.SaveChanges();

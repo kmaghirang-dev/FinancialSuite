@@ -11,9 +11,8 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands
         DateOnly TransactionDate { get; }
         string Description { get; }
         decimal Amount { get; }
-        Guid CategoryId { get; }
-        // Subcategory; required only when the category has subcategories.
-        Guid? CategoryDetailId { get; }
+        // The category chosen in the tree (any depth; must have no active subcategories).
+        Guid TransactionCategoryId { get; }
         Guid PaymentMethodId { get; }
         // Optional link to a recurring payment of the same type.
         Guid? ScheduledPaymentId { get; }
@@ -40,7 +39,7 @@ namespace FinancialSuite.Application.LedgerTransaction.Commands
                 .GreaterThan(0)
                 .LessThanOrEqualTo(CreditCardRules.MaxAmount);
 
-            RuleFor(x => x.CategoryId).NotEmpty();
+            RuleFor(x => x.TransactionCategoryId).NotEmpty().WithMessage("'Category' must not be empty.");
             RuleFor(x => x.PaymentMethodId).NotEmpty();
             RuleFor(x => x.ExternalReference).MaximumLength(100);
             RuleFor(x => x.Remarks).MaximumLength(1000);

@@ -1,15 +1,19 @@
+using FinancialSuite.Application.LedgerTransaction.Calculations;
+
 namespace FinancialSuite.Application.ScheduledPayment.Dtos
 {
-    public class ScheduledPaymentDto
+    public class ScheduledPaymentDto : ILedgerCategoryFields
     {
         public Guid ScheduledPaymentId { get; set; }
         public string TransactionType { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public decimal Amount { get; set; }
+        public Guid TransactionCategoryId { get; set; }
         public Guid CategoryId { get; set; }
         public string CategoryName { get; set; } = string.Empty;
         public Guid? CategoryDetailId { get; set; }
         public string CategoryDetailName { get; set; } = string.Empty;
+        public string CategoryPath { get; set; } = string.Empty;
         public Guid PaymentMethodId { get; set; }
         public string PaymentMethodName { get; set; } = string.Empty;
         public string FrequencyUnit { get; set; } = string.Empty;

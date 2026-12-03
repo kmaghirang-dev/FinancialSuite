@@ -2,6 +2,7 @@ using AutoMapper;
 using MediatR;
 using Microsoft.Extensions.Logging;
 using FinancialSuite.Application.Common;
+using FinancialSuite.Application.LedgerTransaction.Calculations;
 using FinancialSuite.Application.LedgerTransaction.Dtos;
 using FinancialSuite.Domain.Repositories;
 
@@ -16,8 +17,7 @@ namespace FinancialSuite.Application.LedgerTransaction.Queries.GetAllPaginated
                 From = request.From,
                 To = request.To,
                 TransactionType = request.TransactionType,
-                CategoryId = request.CategoryId,
-                CategoryDetailId = request.CategoryDetailId,
+                CategoryIds = await CategoryIdsAsync(request.CategoryId),
                 PaymentMethodId = request.PaymentMethodId,
                 ScheduledPaymentId = request.ScheduledPaymentId,
                 SearchPhrase = request.SearchPhrase
@@ -27,6 +27,14 @@ namespace FinancialSuite.Application.LedgerTransaction.Queries.GetAllPaginated
 
             var resultDto = mapper.Map<IEnumerable<LedgerTransactionDto>>(data);
             return new PagedResult<LedgerTransactionDto>(resultDto, totalCount, request.PageSize, request.PageNumber);
+        }
+
+        // A category filter matches the category and everything below it; an unknown id matches nothing.
+        private async Task<IReadOnlyCollection<Guid>?> CategoryIdsAsync(Guid? categoryId)
+        {
+            if (categoryId == null) return null;
+            var node = await repository.GetCategoryNodeAsync(categoryId.Value);
+            return node == null ? new[] { categoryId.Value } : LedgerCategoryTree.Subtree(node).Select(x => x.DropDownDetailId).ToList();
         }
     }
 }

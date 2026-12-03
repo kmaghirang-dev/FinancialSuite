@@ -21,7 +21,7 @@ namespace FinancialSuite.Application.ScheduledPayment.Commands.Update
             var currentUser = userContext.GetCurrentUser()!;
             var id = request.ScheduledPaymentId;
 
-            var (category, subcategory) = await LedgerLookup.GetCategoryAsync(ledgerRepository, request.CategoryId, request.CategoryDetailId, request.TransactionType);
+            var category = await LedgerLookup.GetCategoryAsync(ledgerRepository, request.TransactionCategoryId, request.TransactionType);
             var paymentMethod = await LedgerLookup.GetPaymentMethodAsync(ledgerRepository, request.PaymentMethodId, request.TransactionType);
 
             await repository.InScheduleTransactionAsync(id, async () =>
@@ -30,8 +30,7 @@ namespace FinancialSuite.Application.ScheduledPayment.Commands.Update
                            throw new NotFoundException(nameof(Domain.Entities.ScheduledPayment), id.ToString());
 
                 mapper.Map(request, data);
-                data.Category = category;
-                data.CategoryDetail = subcategory;
+                data.TransactionCategory = category;
                 data.PaymentMethod = paymentMethod;
                 data.UpdatedBy = currentUser.UserName;
 

@@ -69,6 +69,9 @@ namespace FinancialSuite.Infrastructure.Extensions
             services.AddScoped<ILoanRepository, LoanRepository>();
             services.AddScoped<ILedgerTransactionRepository, LedgerTransactionRepository>();
             services.AddScoped<IScheduledPaymentRepository, ScheduledPaymentRepository>();
+            services.AddScoped<ISavedTransactionRepository, SavedTransactionRepository>();
+            services.AddScoped<ILedgerInstallmentRepository, LedgerInstallmentRepository>();
+            services.AddScoped<ILedgerCategoryRepository, LedgerCategoryRepository>();
 
             // External APIs — inject IApiConnector to call absolute URLs. An API with its own base address and timeout
             // registers a named HttpClient and wraps it in an ApiConnector, for example:

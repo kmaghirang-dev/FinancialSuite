@@ -6,9 +6,8 @@ namespace FinancialSuite.Domain.Repositories
         public DateOnly? From { get; set; }
         public DateOnly? To { get; set; }
         public string? TransactionType { get; set; }
-        // A DropDownCategory (Expense.* / Income.*).
-        public Guid? CategoryId { get; set; }
-        public Guid? CategoryDetailId { get; set; }
+        // Category nodes to match (a chosen category and everything below it); null = any.
+        public IReadOnlyCollection<Guid>? CategoryIds { get; set; }
         public Guid? PaymentMethodId { get; set; }
         public Guid? ScheduledPaymentId { get; set; }
         public string? SearchPhrase { get; set; }

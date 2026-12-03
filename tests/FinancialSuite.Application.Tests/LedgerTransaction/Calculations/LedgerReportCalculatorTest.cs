@@ -12,24 +12,32 @@ namespace FinancialSuite.Application.Tests.LedgerTransaction.Calculations;
 [TestSubject(typeof(LedgerReportCalculator))]
 public class LedgerReportCalculatorTest
 {
-    private static readonly Domain.Entities.DropDownCategory Groceries = new() { DropDownCategoryId = Guid.NewGuid(), Value = "Expense.Groceries" };
-    private static readonly Domain.Entities.DropDownCategory Subscriptions = new() { DropDownCategoryId = Guid.NewGuid(), Value = "Expense.Subscriptions" };
-    private static readonly Domain.Entities.DropDownCategory Salary = new() { DropDownCategoryId = Guid.NewGuid(), Value = "Income.Salary" };
+    private static DropDownDetail Node(string name, DropDownDetail? parent, string? code = null)
+    {
+        var node = new DropDownDetail { DropDownDetailId = Guid.NewGuid(), Code = code ?? name.ToUpperInvariant(), DisplayValue = name, IsActive = true, ParentDropDownDetail = parent, ParentDropDownDetailId = parent?.DropDownDetailId };
+        parent?.ChildDropDownDetails.Add(node);
+        return node;
+    }
+
+    private static readonly DropDownDetail MoneyOut = Node("Money Out", null, TransactionTypeCodes.MoneyOut);
+    private static readonly DropDownDetail MoneyIn = Node("Money In", null, TransactionTypeCodes.MoneyIn);
+    private static readonly DropDownDetail Groceries = Node("Groceries", MoneyOut);
+    private static readonly DropDownDetail Subscriptions = Node("Subscriptions", MoneyOut);
+    private static readonly DropDownDetail Salary = Node("Salary", MoneyIn);
     private static readonly DropDownDetail CreditCard = new() { DropDownDetailId = Guid.NewGuid(), DisplayValue = "Credit Card" };
     private static readonly DropDownDetail Bank = new() { DropDownDetailId = Guid.NewGuid(), DisplayValue = "Bank Transfer" };
 
-    private static Domain.Entities.LedgerTransaction Row(string type, DateOnly date, decimal amount, Domain.Entities.DropDownCategory category, DropDownDetail method, bool recurring = false, string? subcategory = "Item")
+    // subcategory: a child of the category with that name; null = the category itself (no subcategory).
+    private static Domain.Entities.LedgerTransaction Row(string type, DateOnly date, decimal amount, DropDownDetail category, DropDownDetail method, bool recurring = false, string? subcategory = "Item")
     {
-        var detail = subcategory == null ? null : new DropDownDetail { DropDownDetailId = Guid.NewGuid(), DisplayValue = subcategory, DropDownCategoryId = category.DropDownCategoryId };
+        var node = subcategory == null ? category : Node(subcategory, category);
         return new Domain.Entities.LedgerTransaction
         {
             TransactionType = type,
             TransactionDate = date,
             Amount = amount,
-            CategoryId = category.DropDownCategoryId,
-            Category = category,
-            CategoryDetailId = detail?.DropDownDetailId,
-            CategoryDetail = detail,
+            TransactionCategoryId = node.DropDownDetailId,
+            TransactionCategory = node,
             PaymentMethodId = method.DropDownDetailId,
             PaymentMethod = method,
             ScheduledPaymentId = recurring ? Guid.NewGuid() : null
@@ -85,5 +93,29 @@ public class LedgerReportCalculatorTest
         report.Period.TotalExpenses.Should().Be(700m);
         report.PreviousPeriod.TotalExpenses.Should().Be(500m);
         report.Months.Should().HaveCount(12);
+    }
+
+    [Fact]
+    public void Build_DeeperCategories_RollUpToTheTopLevelCategory()
+    {
+        // Arrange: Bills › Utilities › Electricity (three levels) and Bills › Internet.
+        var bills = Node("Bills", MoneyOut);
+        var utilities = Node("Utilities", bills);
+        var rows = new List<Domain.Entities.LedgerTransaction>
+        {
+            Row(LedgerTransactionTypes.Expense, new DateOnly(2026, 11, 3), 2_000m, utilities, CreditCard, subcategory: "Electricity"),
+            Row(LedgerTransactionTypes.Expense, new DateOnly(2026, 11, 4), 1_500m, bills, CreditCard, subcategory: "Internet"),
+        };
+
+        // Act
+        var report = LedgerReportCalculator.Build(rows, 2026, 11);
+
+        // Assert
+        report.ExpensesByCategory.Should().ContainSingle();
+        report.ExpensesByCategory[0].Id.Should().Be(bills.DropDownDetailId);
+        report.ExpensesByCategory[0].Name.Should().Be("Bills");
+        report.ExpensesByCategory[0].Amount.Should().Be(3_500m);
+        report.ExpensesByDetail.Should().Contain(x => x.Name == "Utilities › Electricity" && x.CategoryName == "Bills" && x.Amount == 2_000m);
+        report.ExpensesByDetail.Should().Contain(x => x.Name == "Internet" && x.CategoryName == "Bills" && x.Amount == 1_500m);
     }
 }

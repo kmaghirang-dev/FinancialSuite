@@ -7,33 +7,25 @@ using FinancialSuite.Domain.Repositories;
 namespace FinancialSuite.Application.LedgerTransaction.Commands
 {
     // Checks the dropdown references used by ledger rows and recurring payments.
-    internal static class LedgerLookup
+    public static class LedgerLookup
     {
-        // The category must be an "Expense.*" or "Income.*" category matching the type. A subcategory is required when
-        // the category has active subcategories, and must belong to it.
-        public static async Task<(Domain.Entities.DropDownCategory Category, DropDownDetail? Subcategory)> GetCategoryAsync(
-            ILedgerTransactionRepository repository, Guid categoryId, Guid? subcategoryId, string transactionType)
+        // The category is a node of the ledger category tree under the type's root (Money In / Money Out). It must have
+        // no active children: a category with subcategories needs one of them chosen, at any depth.
+        public static async Task<DropDownDetail> GetCategoryAsync(ILedgerTransactionRepository repository, Guid transactionCategoryId, string transactionType)
         {
-            var category = await repository.GetDropDownCategoryAsync(categoryId);
-            var type = LedgerCategories.TypeOf(category?.Value);
-            if (category == null || type == null)
-                throw new NotFoundException("LedgerCategory", categoryId.ToString());
+            var node = await repository.GetCategoryNodeAsync(transactionCategoryId);
+            var type = LedgerCategoryTree.TypeOf(node);
+            if (node == null || node.DropDownCategory?.Value != DropDownCategoryValues.TransactionCategory || type == null)
+                throw new NotFoundException("LedgerCategory", transactionCategoryId.ToString());
 
-            var name = LedgerCategories.DisplayName(category.Value);
+            var path = LedgerCategoryTree.Path(node);
             if (type != transactionType)
-                throw new ConflictException($"'{name}' is a {(type == LedgerTransactionTypes.Income ? "money in" : "money out")} category.");
+                throw new ConflictException($"'{path}' is a {(type == LedgerTransactionTypes.Income ? "money in" : "money out")} category.");
 
-            var subcategories = category.DropDownDetails ?? new List<DropDownDetail>();
-            if (subcategoryId == null)
-            {
-                if (subcategories.Any(x => x.IsActive))
-                    throw new ConflictException($"Select a subcategory for '{name}'.");
-                return (category, null);
-            }
+            if (LedgerCategoryTree.HasActiveChildren(node))
+                throw new ConflictException($"Select a subcategory under '{path}'.");
 
-            var subcategory = subcategories.FirstOrDefault(x => x.DropDownDetailId == subcategoryId) ??
-                              throw new NotFoundException("LedgerSubcategory", subcategoryId.Value.ToString());
-            return (category, subcategory);
+            return node;
         }
 
         // The method must be in the PaymentMethod list and enabled for the type.

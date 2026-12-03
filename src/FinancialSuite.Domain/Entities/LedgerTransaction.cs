@@ -17,10 +17,12 @@ namespace FinancialSuite.Domain.Entities
         public string Description { get; set; } = string.Empty;
         // Always positive; TransactionType gives the direction.
         public decimal Amount { get; set; }
-        // DropDownCategory named "Expense.*" or "Income.*".
-        public Guid CategoryId { get; set; }
-        // Subcategory: a DropDownDetail of that category. Required only when the category has subcategories.
-        public Guid? CategoryDetailId { get; set; }
+        // The category chosen: a TransactionCategory value at any depth of the tree, with no active children.
+        public Guid TransactionCategoryId { get; set; }
+        // Legacy (before the category tree): the "Expense.*" / "Income.*" list and its subcategory. Kept, read-only, for
+        // rollback and verification; never written by new code. Removed by a later cleanup migration.
+        public Guid? LegacyCategoryId { get; set; }
+        public Guid? LegacyCategoryDetailId { get; set; }
         // DropDownDetail in the PaymentMethod category.
         public Guid PaymentMethodId { get; set; }
         public Guid? ScheduledPaymentId { get; set; }
@@ -29,6 +31,10 @@ namespace FinancialSuite.Domain.Entities
         // Set on the Money Out row that mirrors a loan payment; the row is kept in step with the payment and changed
         // only through the Loan Tracker.
         public Guid? LoanPaymentId { get; set; }
+        // Set on the months of an installment: the plan they share and which month (1..TermMonths) this row is. Changed
+        // only through the installment, so the months always stay complete and in order.
+        public Guid? LedgerInstallmentId { get; set; }
+        public int? InstallmentNumber { get; set; }
         // Statement line or other outside reference; unique per user when set, so an import cannot add a line twice.
         [MaxLength(100)]
         public string ExternalReference { get; set; } = string.Empty;
@@ -40,10 +46,10 @@ namespace FinancialSuite.Domain.Entities
         [MaxLength(100)]
         public string UpdatedBy { get; set; } = string.Empty;
         public DateTime DateUpdated { get; set; }
-        public DropDownCategory? Category { get; set; }
-        public DropDownDetail? CategoryDetail { get; set; }
+        public DropDownDetail? TransactionCategory { get; set; }
         public DropDownDetail? PaymentMethod { get; set; }
         public ScheduledPayment? ScheduledPayment { get; set; }
         public LoanPayment? LoanPayment { get; set; }
+        public LedgerInstallment? LedgerInstallment { get; set; }
     }
 }

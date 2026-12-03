@@ -1,5 +1,6 @@
 ﻿using AutoMapper;
 using MediatR;
+using FinancialSuite.Application.DropDownCategory;
 using Microsoft.Extensions.Logging;
 using FinancialSuite.Application.DropDownCategory.Commands.Create;
 using FinancialSuite.Domain.Repositories;
@@ -23,6 +24,7 @@ namespace FinancialSuite.Application.DropDownDetails.Commands.Create
 
             if (data == null) throw new NotFoundException(nameof(dropDownCategoryId), dropDownCategoryId.ToString());
 
+            DropDownGuard.EnsureNotTree(data);
             var dropDownDetails = mapper.Map<Domain.Entities.DropDownDetail>(request);
 
             await detailsRepository.CreateAsync(dropDownDetails);

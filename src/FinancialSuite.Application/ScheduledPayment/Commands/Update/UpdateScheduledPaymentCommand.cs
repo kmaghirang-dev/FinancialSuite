@@ -9,8 +9,7 @@ namespace FinancialSuite.Application.ScheduledPayment.Commands.Update
         public string TransactionType { get; set; } = string.Empty;
         public string Name { get; set; } = string.Empty;
         public decimal Amount { get; set; }
-        public Guid CategoryId { get; set; }
-        public Guid? CategoryDetailId { get; set; }
+        public Guid TransactionCategoryId { get; set; }
         public Guid PaymentMethodId { get; set; }
         public string FrequencyUnit { get; set; } = string.Empty;
         public int FrequencyInterval { get; set; } = 1;

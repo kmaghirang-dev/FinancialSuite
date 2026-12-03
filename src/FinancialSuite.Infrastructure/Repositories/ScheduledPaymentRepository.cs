@@ -9,14 +9,20 @@ namespace FinancialSuite.Infrastructure.Repositories
         : BaseRepository<ScheduledPayment>(dbContext), IScheduledPaymentRepository
     {
         public async Task<ScheduledPayment?> GetWithTransactionsAsync(Guid id)
-            => await WithTransactions().FirstOrDefaultAsync(x => x.ScheduledPaymentId == id);
+        {
+            await DbContext.LoadLedgerCategoryTreeAsync();
+            return await WithTransactions().FirstOrDefaultAsync(x => x.ScheduledPaymentId == id);
+        }
 
         public async Task<IEnumerable<ScheduledPayment>> GetAllWithTransactionsAsync(bool? isActive)
-            => await WithTransactions()
+        {
+            await DbContext.LoadLedgerCategoryTreeAsync();
+            return await WithTransactions()
                 .Where(x => isActive == null || x.IsActive == isActive)
                 .OrderBy(x => x.Name)
                 .ThenBy(x => x.ScheduledPaymentId)
                 .ToListAsync();
+        }
 
         public async Task<IEnumerable<Guid>> GetDueIdsAsync(DateOnly date)
             => await DbContext.ScheduledPayments
@@ -41,8 +47,7 @@ namespace FinancialSuite.Infrastructure.Repositories
 
         private IQueryable<ScheduledPayment> WithTransactions()
             => DbContext.ScheduledPayments
-                .Include(x => x.Category)
-                .Include(x => x.CategoryDetail)
+                .Include(x => x.TransactionCategory)
                 .Include(x => x.PaymentMethod)
                 .Include(x => x.Transactions)
                 .AsSplitQuery();
